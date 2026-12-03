@@ -7,11 +7,10 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>NWOW WSP Monitor v2.0.5 Beta</title>
+  <title>NWOW WSP Monitor v2.0.52</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -20,7 +19,7 @@
       <div>
         <div class="badge-row">
           <span class="badge">NWOW WSP</span>
-          <span class="badge badge-muted">v2.0.5 Beta • Non-Blocking Map &amp; Handoff</span>
+          <span class="badge badge-muted">v2.0.52 • Leaflet Removed • Touch-Safe</span>
         </div>
         <h1>E-Bike Telemetry &amp; Log</h1>
       </div>
@@ -63,7 +62,7 @@
         <div class="card-header">
           <div>
             <h2>Live GPS &amp; Road Route Planner</h2>
-            <p id="gpsStatus" class="subtext">Ready • Tap Start Ride to track along designated road</p>
+            <p id="gpsStatus" class="subtext">Ready • Tap Start Ride for GPS distance or use route tools below</p>
           </div>
           <span id="gpsSpeedBadge" class="speed-pill">0.00 km/h</span>
         </div>
@@ -90,34 +89,22 @@
         </div>
 
         <div class="map-planner-box">
-          <div class="map-toggle-bar">
+          <div class="map-header-row">
             <div>
-              <h3>Designated Road Route &amp; Map</h3>
-              <p id="routeStatusText" class="subtext">Map ready • Snap road pins, use GMaps handoff, or load GPX/JSON</p>
+              <h3>Designated Road Route &amp; Waypoints (Leaflet-Free)</h3>
+              <p id="routeStatusText" class="subtext">Leaflet removed for touch safety • Enter coords, paste GMaps link, or import GPX/JSON</p>
             </div>
-            <button type="button" id="btnToggleMapPanel" class="btn btn-secondary btn-sm">Map: Expanded</button>
+            <button type="button" id="btnLocateNow" class="btn btn-secondary btn-sm">Get GPS Pin</button>
           </div>
 
-          <div id="mapSectionBody" class="map-section-body">
-            <div class="map-header-row">
-              <div class="map-btn-group">
-                <button type="button" id="btnMapLayerToggle" class="btn btn-secondary btn-sm">Layer: Road</button>
-                <button type="button" id="btnFollowToggle" class="btn btn-secondary btn-sm">Follow: OFF</button>
-              </div>
-              <button type="button" id="btnRefreshMapView" class="btn btn-secondary btn-sm">Redraw Map</button>
+          <div class="route-summary-card" id="routeSummaryCard">
+            <div class="route-summary-top">
+              <strong id="routeCoordsSummary">Active GPS / Pin: 14.2118, 121.1653 • Waypoints: 0</strong>
+              <button type="button" id="btnClearRoutePoints" class="text-btn">Clear Pins</button>
             </div>
-
-            <div class="map-sub-actions">
-              <button type="button" id="btnLocateNow" class="btn btn-secondary btn-sm">Center Me</button>
-              <button type="button" id="btnCacheAreaTiles" class="btn btn-secondary btn-sm">Cache Tiles</button>
-              <button type="button" id="btnOpenGmapsRoute" class="btn btn-secondary btn-sm">Pick in GMaps</button>
-            </div>
-
-            <div id="mapFallbackNotice" class="map-fallback-note">
-              Interactive map canvas below. If tiles or Leaflet fail to load offline, you can still enter road km, paste Google Maps coordinates, or import GPX/JSON below without blocking clicks.
-            </div>
-
-            <div id="realMapContainer" class="real-map-box"></div>
+            <p id="routeFallbackNotice" class="subtext">
+              No embedded Leaflet map or external tile layer is mounted here, preventing map touch traps and freezes.
+            </p>
           </div>
 
           <div class="gmaps-import-box">
@@ -130,9 +117,12 @@
               />
               <button type="button" id="btnApplyGmapsRoute" class="btn btn-secondary btn-sm">Load Route</button>
             </div>
-            <div class="route-file-actions">
-              <button type="button" id="btnSaveOfflineRoute" class="btn btn-secondary btn-sm">Save Route Offline</button>
+            <div class="map-sub-actions">
+              <button type="button" id="btnOpenGmapsRoute" class="btn btn-secondary btn-sm">Open GMaps</button>
+              <button type="button" id="btnSaveOfflineRoute" class="btn btn-secondary btn-sm">Save Route</button>
               <button type="button" id="btnExportRouteGpx" class="btn btn-secondary btn-sm">Export GPX</button>
+            </div>
+            <div class="route-file-actions">
               <label class="btn btn-secondary btn-sm file-label">
                 Import GPX/JSON
                 <input type="file" id="importRouteFile" accept=".gpx,.json" hidden />
@@ -413,13 +403,11 @@
     </main>
 
     <footer class="app-footer">
-      <span>NWOW WSP Monitor v2.0.5 Beta • Non-Blocking Map &amp; Standalone PWA</span>
+      <span>NWOW WSP Monitor v2.0.52 • Leaflet-Free Touch-Safe Build</span>
     </footer>
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="map-module.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

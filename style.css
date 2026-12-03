@@ -760,50 +760,32 @@ input:focus, select:focus {
 }
 
 
-/* v2.0.5 Beta Map Section & Handoff Visibility Fix */
-.map-toggle-bar {
+/* v2.0.52 Leaflet-Free Touch-Safe Overrides */
+html, body, .app-shell, .card, .tab-panel, .map-planner-box, .gmaps-import-box, .advisor-panel, .route-summary-card {
+  pointer-events: auto !important;
+  touch-action: manipulation;
+}
+
+button, input, select, label, .btn, .tab-btn, .odo-pill {
+  pointer-events: auto !important;
+  touch-action: manipulation;
+  position: relative;
+  z-index: 2;
+}
+
+.route-summary-card {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.route-summary-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
-}
-
-.map-section-body {
-  display: block;
-  position: relative;
-  z-index: 1;
-}
-
-.map-section-body.collapsed {
-  display: none;
-}
-
-#realMapContainer.real-map-box,
-.real-map-box {
-  display: block !important;
-  visibility: visible !important;
-  opacity: 1 !important;
-  width: 100% !important;
-  min-height: 240px !important;
-  height: 240px !important;
-  position: relative !important;
-  z-index: 1 !important;
-}
-
-.leaflet-container {
-  width: 100% !important;
-  height: 100% !important;
-  z-index: 1 !important;
-  background: #0f172a !important;
-}
-
-.map-fallback-note {
-  background: var(--surface-alt);
-  border: 1px dashed var(--border);
-  border-radius: 8px;
-  padding: 8px 10px;
-  font-size: 0.76rem;
-  color: var(--muted);
-  margin-bottom: 8px;
+  margin-bottom: 4px;
+  font-size: 0.8rem;
 }
