@@ -1,4 +1,4 @@
-# NWOW WSP Monitor v2.0.55
+# NWOW WSP Monitor v2.0.56-beta
 
 ## Install / update
 1. Extract the ZIP and deploy the files together to the same HTTPS static host/PWA location as the previous release.

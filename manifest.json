@@ -1,7 +1,7 @@
 {
   "name": "NWOW WSP E-Bike Monitor",
   "short_name": "NWOW WSP",
-  "description": "NWOW WSP e-bike monitor v2.0.55 with lightweight offline map, GPS ride tracking, route planning and voltage advisories.",
+  "description": "NWOW WSP e-bike monitor v2.0.56-beta with lightweight offline map, GPS ride tracking, route planning and voltage advisories.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

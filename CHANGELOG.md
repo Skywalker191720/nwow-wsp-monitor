@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.0.55
+## v2.0.56-beta
 **Added**
 - Replaced the disabled map placeholder with a dependency-free canvas map using OpenStreetMap road tiles and a Google Maps-inspired blue location dot, heading beam, route line, and waypoint pins.
 - Live GPS position, course heading when the device supplies it, breadcrumb track, route overlay, tap-to-add waypoints, drag-to-pan, pinch/wheel zoom, and follow mode.

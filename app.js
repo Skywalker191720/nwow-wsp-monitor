@@ -1,4 +1,4 @@
-const APP_VERSION = '2.0.55';
+const APP_VERSION = '2.0.56-beta';
 const STORAGE_KEY_CURRENT = 'nwow_wsp_monitor_v2_0_4'; // key value kept so existing ride data carries over
 const STORAGE_KEY_V2_0_4 = STORAGE_KEY_CURRENT;
 const STORAGE_KEY_V2_0_3 = 'nwow_wsp_monitor_v2_0_3';
@@ -26,7 +26,10 @@ const defaultState = {
   roadGeometry: [],
   roadDistanceKm: 1.10,
   savedRoutes: [],
-  lastChargeReminderLevel: 'none'
+  lastChargeReminderLevel: 'none',
+  mapHidden: false,
+  activeTrip: null,
+  lastSavedTripSig: null
 };
 
 let state = loadAndMigrateState();
@@ -117,6 +120,9 @@ function loadAndMigrateState() {
           roadDistanceKm: typeof parsed.roadDistanceKm === 'number' ? parsed.roadDistanceKm : 1.10,
           savedRoutes: Array.isArray(parsed.savedRoutes) ? parsed.savedRoutes : [],
           lastChargeReminderLevel: parsed.lastChargeReminderLevel || 'none',
+          mapHidden: Boolean(parsed.mapHidden),
+          activeTrip: parsed.activeTrip && typeof parsed.activeTrip === 'object' ? parsed.activeTrip : null,
+          lastSavedTripSig: parsed.lastSavedTripSig || null,
           version: APP_VERSION
         };
         try { localStorage.setItem(STORAGE_KEY_CURRENT, JSON.stringify(migrated)); } catch (e) {}
@@ -308,6 +314,17 @@ function estimateChargeHoursFromRestedVolt(restedVolt) {
   return parseFloat(Math.min(12.00, Math.max(0.50, hours)).toFixed(2));
 }
 
+function estimateDistanceVoltageRange(distKm, gearMode = '2') {
+  const d = Math.max(0, parseFloat(distKm) || 0);
+  const spec = GEAR_SPEED_SPECS[String(gearMode)] || GEAR_SPEED_SPECS['2'];
+  const gearScale = spec.sagLoadFactor || 1.05;
+  // Calibrated so 20 km trip uses ~3.00–4.00 V (0.15 V/km to 0.20 V/km scaled gently by gear)
+  const lowV = parseFloat((d * 0.15 * (0.9 + (gearScale - 1.05) * 0.35)).toFixed(2));
+  const highV = parseFloat((d * 0.20 * (0.9 + (gearScale - 1.05) * 0.35)).toFixed(2));
+  const midV = parseFloat(((lowV + highV) / 2).toFixed(2));
+  return { lowV, highV, midV };
+}
+
 function getAvgVoltageDropPerKm() {
   let totalDrop = 0;
   let effKm = 0;
@@ -319,7 +336,11 @@ function getAvgVoltageDropPerKm() {
       effKm += dist;
     }
   });
-  return effKm > 0 ? totalDrop / effKm : 0.22;
+  if (effKm > 0) {
+    const observed = totalDrop / effKm;
+    return Math.max(0.15, Math.min(0.22, observed));
+  }
+  return 0.175;
 }
 
 function getSpeedFactorForMode(mode) {
@@ -427,8 +448,8 @@ function updateRouteAdvisor(syncCruiseFromGear = false) {
   const hours = distKm / speedKmh;
   const mins = hours * 60;
 
-  const baseDropPerKm = getAvgVoltageDropPerKm();
-  const estDropV = distKm * baseDropPerKm * getSpeedFactorForMode(mode);
+  const voltRange = estimateDistanceVoltageRange(distKm, mode);
+  const estDropV = voltRange.midV;
   const estArrivalV = startV - estDropV;
 
   document.getElementById('advGearCap').textContent =
@@ -436,7 +457,7 @@ function updateRouteAdvisor(syncCruiseFromGear = false) {
   document.getElementById('advRideTime').textContent =
     `${fmt2(distKm)} km • ${fmt2(hours)} hrs (${fmt2(mins)} mins) @ ${fmt2(speedKmh, 1)} km/h`;
   document.getElementById('advVoltDrop').textContent =
-    `${fmt2(estDropV)} V drop → Est. ${fmt2(estArrivalV)} V`;
+    `~${fmt2(voltRange.lowV)}–${fmt2(voltRange.highV)} V cost (${fmt2(estDropV)} V est.) → ~${fmt2(estArrivalV)} V`;
 
   const verdictEl = document.getElementById('advReachVerdict');
   if (estArrivalV < 63.0) {
@@ -649,7 +670,7 @@ function exportRouteGpx() {
     .join('\n');
 
   const gpx = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="NWOW WSP Monitor v2.0.55">
+<gpx version="1.1" creator="NWOW WSP Monitor v2.0.56-beta">
   <trk>
     <name>NWOW WSP Road Route (${fmt2(state.roadDistanceKm)} km)</name>
     <trkseg>
@@ -784,13 +805,79 @@ function formatHMS(totalSec) {
   return `${h}:${m}:${s}`;
 }
 
+let lastGpsFixMs = 0;
+
+function persistActiveTripSnapshot() {
+  if (!gpsActive && !gpsPaused && gpsDistanceKm <= 0 && gpsElapsedSec <= 0) {
+    state.activeTrip = null;
+    saveState();
+    return;
+  }
+  state.activeTrip = {
+    active: gpsActive,
+    paused: gpsPaused,
+    distanceKm: parseFloat(gpsDistanceKm.toFixed(4)),
+    elapsedSec: gpsElapsedSec,
+    lastCoords,
+    track: trackLatLngs.slice(-2000),
+    savedAt: Date.now()
+  };
+  saveState();
+}
+
+function updateFullScreenHud(speedKmh = 0) {
+  const hud = document.getElementById('fullTripHud');
+  const box = document.getElementById('realMapContainer');
+  const isFull = Boolean(gpsActive || gpsPaused);
+  if (hud) hud.classList.toggle('hidden', !isFull);
+  if (box) {
+    box.classList.toggle('fullscreen-trip-map', isFull);
+    box.classList.toggle('hidden', Boolean(state.mapHidden) && !isFull);
+  }
+  if (mapInstance) {
+    setTimeout(() => mapInstance.invalidateSize(), 60);
+  }
+  if (!isFull) return;
+
+  const startVolt = parseFloat(document.getElementById('beforeVolt')?.value || '79.00');
+  const gearMode = document.getElementById('speedMode')?.value || '2';
+  const vRange = estimateDistanceVoltageRange(gpsDistanceKm, gearMode);
+  const estVoltLeft = Math.max(63.0, startVolt - vRange.midV);
+  const liveOdo = parseFloat((state.odometer + gpsDistanceKm).toFixed(2));
+
+  if (document.getElementById('hudStatusText')) {
+    document.getElementById('hudStatusText').textContent = gpsPaused ? 'GPS Paused' : 'Live GPS Trip';
+  }
+  if (document.getElementById('hudDist')) {
+    document.getElementById('hudDist').textContent = `${fmt2(gpsDistanceKm)} km`;
+  }
+  if (document.getElementById('hudSpeed')) {
+    document.getElementById('hudSpeed').textContent = `${fmt2(speedKmh)} km/h`;
+  }
+  if (document.getElementById('hudVoltUsed')) {
+    document.getElementById('hudVoltUsed').textContent = `~${fmt2(vRange.lowV)}–${fmt2(vRange.highV)} V`;
+  }
+  if (document.getElementById('hudVoltEst')) {
+    document.getElementById('hudVoltEst').textContent = `~${fmt2(estVoltLeft)} V`;
+  }
+  if (document.getElementById('hudOdo')) {
+    document.getElementById('hudOdo').textContent = `${fmt2(liveOdo)} km`;
+  }
+  if (document.getElementById('hudTime')) {
+    document.getElementById('hudTime').textContent = formatHMS(gpsElapsedSec);
+  }
+  if (document.getElementById('btnHudPause')) {
+    document.getElementById('btnHudPause').textContent = gpsPaused ? 'Resume' : 'Pause';
+  }
+}
+
 function startContinuousFollowGps() {
   if (!('geolocation' in navigator) || backgroundWatchId !== null) return;
   backgroundWatchId = navigator.geolocation.watchPosition(
     (pos) => {
       const { latitude, longitude, accuracy, speed } = pos.coords;
+      const nowMs = Date.now();
       state.lastPos = { lat: latitude, lon: longitude };
-      saveState();
 
       document.getElementById('gpsAccDisplay').textContent = `${fmt2(accuracy, 0)} m`;
       const speedKmh = speed !== null && speed >= 0 ? speed * 3.6 : 0;
@@ -808,36 +895,48 @@ function startContinuousFollowGps() {
       }
 
       if (gpsActive && gpsPaused) {
-        lastCoords = null; // re-anchor on resume so the paused gap isn't counted
+        lastCoords = null;
+        lastGpsFixMs = 0;
+        updateFullScreenHud(0);
       } else if (gpsActive) {
         document.getElementById('gpsSpeedBadge').textContent = `${fmt2(speedKmh)} km/h`;
-        if (accuracy <= 45) {
+        const accLimit = 35;
+        if (accuracy <= accLimit) {
           if (!lastCoords) {
             lastCoords = { lat: latitude, lon: longitude };
+            lastGpsFixMs = nowMs;
             trackLatLngs.push([latitude, longitude]);
+            persistActiveTripSnapshot();
           } else {
             const delta = haversineKm(lastCoords.lat, lastCoords.lon, latitude, longitude);
-            if (delta >= 0.002) { // ignore GPS jitter; anchor only moves once real movement is seen
+            const dtHours = Math.max(0.0005, (nowMs - (lastGpsFixMs || nowMs - 1000)) / 3600000);
+            const impliedSpeed = delta / dtHours;
+            // Filter out jitter (<2m) and wild GPS spikes (>110 km/h)
+            if (delta >= 0.002 && impliedSpeed <= 110) {
               gpsDistanceKm += delta;
               lastCoords = { lat: latitude, lon: longitude };
+              lastGpsFixMs = nowMs;
               trackLatLngs.push([latitude, longitude]);
               document.getElementById('gpsDistDisplay').textContent = `${fmt2(gpsDistanceKm)} km`;
               if (mapInstance) mapInstance.setTrack(trackLatLngs);
+              persistActiveTripSnapshot();
             }
           }
         }
+        updateFullScreenHud(speedKmh);
+      } else {
+        saveState();
       }
     },
     (err) => {
       if (!gpsActive) {
-        // permission denied etc: allow the watcher to be re-created on next Start Ride
         navigator.geolocation.clearWatch(backgroundWatchId);
         backgroundWatchId = null;
       } else {
         document.getElementById('gpsStatus').textContent = `GPS Error: ${err.message}`;
       }
     },
-    { enableHighAccuracy: true, maximumAge: 1500, timeout: 12000 }
+    { enableHighAccuracy: true, maximumAge: 1000, timeout: 12000 }
   );
 }
 
@@ -846,10 +945,12 @@ function startGpsTracking() {
     showToast('GPS is not supported in this browser.');
     return;
   }
-  if (!gpsActive) {
+  state.mapHidden = false;
+  if (!gpsActive && !gpsPaused) {
     gpsDistanceKm = 0;
     gpsElapsedSec = 0;
-    lastCoords = null; // first fresh fix becomes the start (avoids a phantom jump from a stale position)
+    lastCoords = null;
+    lastGpsFixMs = 0;
     trackLatLngs = [];
     document.getElementById('gpsDistDisplay').textContent = '0.00 km';
     document.getElementById('gpsTimerDisplay').textContent = '00:00:00';
@@ -858,17 +959,23 @@ function startGpsTracking() {
   }
   gpsActive = true;
   gpsPaused = false;
+  persistActiveTripSnapshot();
   startContinuousFollowGps();
-  document.getElementById('gpsStatus').textContent = 'Tracking GPS • Following designated road route';
+  document.getElementById('gpsStatus').textContent = 'Tracking GPS • Full-screen trip active';
   document.getElementById('btnStartGps').disabled = true;
   document.getElementById('btnPauseGps').disabled = false;
   document.getElementById('btnStopApplyGps').disabled = false;
+  updateFullScreenHud(0);
 
   clearInterval(gpsTimerInterval);
   gpsTimerInterval = setInterval(() => {
     if (!gpsPaused) {
       gpsElapsedSec += 1;
       document.getElementById('gpsTimerDisplay').textContent = formatHMS(gpsElapsedSec);
+      if (document.getElementById('hudTime')) {
+        document.getElementById('hudTime').textContent = formatHMS(gpsElapsedSec);
+      }
+      if (gpsElapsedSec % 3 === 0) persistActiveTripSnapshot();
     }
   }, 1000);
 }
@@ -877,6 +984,8 @@ function pauseGpsTracking() {
   gpsPaused = !gpsPaused;
   document.getElementById('btnPauseGps').textContent = gpsPaused ? 'Resume' : 'Pause';
   document.getElementById('gpsStatus').textContent = gpsPaused ? 'GPS Paused' : 'Tracking GPS...';
+  persistActiveTripSnapshot();
+  updateFullScreenHud(0);
 }
 
 function finishAndFillGps() {
@@ -894,8 +1003,40 @@ function finishAndFillGps() {
   const isoLocal = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   document.getElementById('afterDateTime').value = isoLocal;
 
+  // Automatically add completed trip distance to ODO and record trip safely without duplicates
+  const startOdo = parseFloat(state.odometer.toFixed(2));
+  const endOdo = parseFloat((startOdo + finalKm).toFixed(2));
+  const beforeVolt = parseFloat(document.getElementById('beforeVolt').value) || 79.00;
+  const vRange = estimateDistanceVoltageRange(finalKm, document.getElementById('speedMode').value || '2');
+  const afterVolt = parseFloat(Math.max(63.0, beforeVolt - vRange.midV).toFixed(2));
+  const dateStr = document.getElementById('tripDate').value || isoLocal.slice(0, 10);
+  const sig = `${dateStr}|${fmt2(startOdo)}|${fmt2(finalKm)}|${fmt2(endOdo)}`;
+
+  if (state.lastSavedTripSig !== sig) {
+    state.trips.unshift({
+      id: Date.now().toString(),
+      date: dateStr,
+      startOdo,
+      distance: finalKm,
+      endOdo,
+      beforeVolt,
+      afterVolt,
+      voltState: document.getElementById('voltState').value,
+      speedMode: document.getElementById('speedMode').value,
+      afterDateTime: isoLocal,
+      notes: (document.getElementById('tripNotes').value || '').trim()
+    });
+    state.odometer = endOdo;
+    state.lastSavedTripSig = sig;
+  }
+
   gpsActive = false;
   gpsPaused = false;
+  state.activeTrip = null;
+  saveState();
+  renderAll();
+  updateFullScreenHud(0);
+
   if (backgroundWatchId !== null && !mapInstance) {
     navigator.geolocation.clearWatch(backgroundWatchId);
     backgroundWatchId = null;
@@ -904,10 +1045,10 @@ function finishAndFillGps() {
   document.getElementById('btnPauseGps').disabled = true;
   document.getElementById('btnPauseGps').textContent = 'Pause';
   document.getElementById('btnStopApplyGps').disabled = true;
-  document.getElementById('gpsStatus').textContent = `Captured ${fmt2(finalKm)} km • Review & Save Trip`;
+  document.getElementById('gpsStatus').textContent = `Trip finished (${fmt2(finalKm)} km) • ODO: ${fmt2(endOdo)} km`;
 
   updateLiveFormHints();
-  showToast(`Filled ${fmt2(finalKm)} km!`);
+  showToast(`Trip finished! ODO updated to ${fmt2(endOdo)} km`);
 }
 
 function startChargingClock() {
@@ -1047,8 +1188,36 @@ function renderBatteryTab() {
   const usableVolts = Math.max(0, Math.min(v, 80.0) - 72.0);
   const estRange = vPerKm > 0 ? usableVolts / vPerKm : 0;
 
-  document.getElementById('statEfficiency').textContent = `${fmt2(vPerKm)} V/km`;
-  document.getElementById('statEstRange').textContent = `${fmt2(estRange)} km (to 72.00V)`;
+  const usableToCutoff = Math.max(0, v - 63.0);
+  const maxEstKm = parseFloat((usableToCutoff / 0.175).toFixed(2));
+  const safeKmTo72 = parseFloat((Math.max(0, v - 72.0) / 0.175).toFixed(2));
+  const plannedKm = parseFloat(document.getElementById('routeTargetKm')?.value || state.roadDistanceKm || 20);
+  const routeCost = estimateDistanceVoltageRange(plannedKm, document.getElementById('speedMode')?.value || '2');
+
+  document.getElementById('statEfficiency').textContent = `${fmt2(vPerKm)} V/km (20km≈3-4V)`;
+  document.getElementById('statEstRange').textContent = `${fmt2(safeKmTo72)} km (to 72V) / ${fmt2(maxEstKm)} km max`;
+
+  if (document.getElementById('batRemainingDist')) {
+    document.getElementById('batRemainingDist').textContent =
+      `~${fmt2(safeKmTo72)} km to 72.00V (~${fmt2(maxEstKm)} km to 63.00V cutoff)`;
+  }
+  if (document.getElementById('batRouteVoltCost')) {
+    document.getElementById('batRouteVoltCost').textContent =
+      `${fmt2(plannedKm)} km ≈ ${fmt2(routeCost.lowV)}–${fmt2(routeCost.highV)} V (est. ${fmt2(routeCost.midV)} V)`;
+  }
+  if (document.getElementById('batSufficiencyAdvisory')) {
+    const advEl = document.getElementById('batSufficiencyAdvisory');
+    if (v - routeCost.highV < 63.0) {
+      advEl.className = 'verdict-no';
+      advEl.textContent = `Insufficient battery for ${fmt2(plannedKm)} km (~${fmt2(routeCost.lowV)}–${fmt2(routeCost.highV)} V needed). Charge first.`;
+    } else if (v - routeCost.highV < 72.0 || soc <= 50) {
+      advEl.className = 'verdict-warn';
+      advEl.textContent = `Tight/sagging margin for ${fmt2(plannedKm)} km (~${fmt2(routeCost.lowV)}–${fmt2(routeCost.highV)} V). Ride gently or charge soon.`;
+    } else {
+      advEl.className = 'verdict-ok';
+      advEl.textContent = `Sufficient estimated voltage for ${fmt2(plannedKm)} km (~${fmt2(routeCost.lowV)}–${fmt2(routeCost.highV)} V).`;
+    }
+  }
   document.getElementById('statTotalKm').textContent = `${fmt2(totalKm)} km`;
 
   const kmSinceService = state.odometer % 500;
@@ -1114,15 +1283,41 @@ document.addEventListener('DOMContentLoaded', () => {
 
   populateDropdowns();
   setDefaultDates();
+  if (state.activeTrip && (state.activeTrip.active || state.activeTrip.paused || state.activeTrip.distanceKm > 0)) {
+    gpsDistanceKm = Number(state.activeTrip.distanceKm) || 0;
+    gpsElapsedSec = Number(state.activeTrip.elapsedSec) || 0;
+    lastCoords = state.activeTrip.lastCoords || null;
+    trackLatLngs = Array.isArray(state.activeTrip.track) ? state.activeTrip.track : [];
+    gpsActive = Boolean(state.activeTrip.active);
+    gpsPaused = Boolean(state.activeTrip.paused);
+    document.getElementById('gpsDistDisplay').textContent = `${fmt2(gpsDistanceKm)} km`;
+    document.getElementById('gpsTimerDisplay').textContent = formatHMS(gpsElapsedSec);
+    document.getElementById('btnStartGps').disabled = gpsActive;
+    document.getElementById('btnPauseGps').disabled = !gpsActive && !gpsPaused;
+    document.getElementById('btnStopApplyGps').disabled = !gpsActive && !gpsPaused;
+    if (gpsActive || gpsPaused) {
+      clearInterval(gpsTimerInterval);
+      gpsTimerInterval = setInterval(() => {
+        if (!gpsPaused) {
+          gpsElapsedSec += 1;
+          document.getElementById('gpsTimerDisplay').textContent = formatHMS(gpsElapsedSec);
+          if (document.getElementById('hudTime')) document.getElementById('hudTime').textContent = formatHMS(gpsElapsedSec);
+          if (gpsElapsedSec % 3 === 0) persistActiveTripSnapshot();
+        }
+      }, 1000);
+    }
+  }
   renderAll();
   initLeafletMap();
+  if (trackLatLngs.length && mapInstance) mapInstance.setTrack(trackLatLngs);
+  updateFullScreenHud(0);
 
   clockTickInterval = setInterval(() => {
     tickChargeClock();
     updateChargeRemindersEverywhere();
   }, 1000);
 
-  // v2.0.55 click/touch safety delegation for tabs and buttons
+  // v2.0.56-beta click/touch safety delegation for tabs and buttons
   document.addEventListener('click', (ev) => {
     const tabBtn = ev.target.closest('.tab-btn[data-tab]');
     if (tabBtn && tabBtn.dataset.tab) {
@@ -1142,6 +1337,68 @@ document.addEventListener('DOMContentLoaded', () => {
     switchToTab('chargeTab');
   });
 
+  document.getElementById('btnZoomIn')?.addEventListener('click', () => {
+    if (mapInstance) { mapInstance.zoomIn(); showToast(`Zoom: ${mapInstance.zoom.toFixed(1)}x`); }
+  });
+  document.getElementById('btnZoomOut')?.addEventListener('click', () => {
+    if (mapInstance) { mapInstance.zoomOut(); showToast(`Zoom: ${mapInstance.zoom.toFixed(1)}x`); }
+  });
+  document.getElementById('btnRotateL')?.addEventListener('click', () => {
+    if (mapInstance) {
+      mapInstance.rotateBy(-45);
+      const arBtn = document.getElementById('btnAutoRotate');
+      if (arBtn) { arBtn.textContent = 'GPS Face: OFF'; arBtn.classList.remove('active-toggle'); }
+      showToast(`Map rotated to ${Math.round(mapInstance.heading)}°`);
+    }
+  });
+  document.getElementById('btnRotateR')?.addEventListener('click', () => {
+    if (mapInstance) {
+      mapInstance.rotateBy(45);
+      const arBtn = document.getElementById('btnAutoRotate');
+      if (arBtn) { arBtn.textContent = 'GPS Face: OFF'; arBtn.classList.remove('active-toggle'); }
+      showToast(`Map rotated to ${Math.round(mapInstance.heading)}°`);
+    }
+  });
+  document.getElementById('btnAutoRotate')?.addEventListener('click', (e) => {
+    if (!mapInstance) return;
+    const next = !mapInstance.autoRotate;
+    mapInstance.setAutoRotate(next);
+    e.currentTarget.textContent = `GPS Face: ${next ? 'ON' : 'OFF'}`;
+    e.currentTarget.classList.toggle('active-toggle', next);
+    showToast(next ? 'Map set to face GPS heading' : 'Manual 360° rotation enabled');
+  });
+  document.getElementById('btnToggleMapVis')?.addEventListener('click', (e) => {
+    state.mapHidden = !state.mapHidden;
+    saveState();
+    const box = document.getElementById('realMapContainer');
+    if (box) box.classList.toggle('hidden', Boolean(state.mapHidden) && !gpsActive && !gpsPaused);
+    e.currentTarget.textContent = state.mapHidden ? 'Show Map' : 'Hide Map';
+    if (!state.mapHidden && mapInstance) setTimeout(() => mapInstance.invalidateSize(), 60);
+  });
+  document.getElementById('btnHudToggleControls')?.addEventListener('click', (e) => {
+    const body = document.getElementById('hudCollapsibleBody');
+    if (!body) return;
+    const hidden = body.classList.toggle('hidden');
+    e.currentTarget.textContent = hidden ? 'Show Controls' : 'Hide Controls';
+  });
+  document.getElementById('btnHudFinishTrip')?.addEventListener('click', finishAndFillGps);
+  document.getElementById('btnHudZoomIn')?.addEventListener('click', () => mapInstance && mapInstance.zoomIn());
+  document.getElementById('btnHudZoomOut')?.addEventListener('click', () => mapInstance && mapInstance.zoomOut());
+  document.getElementById('btnHudRotL')?.addEventListener('click', () => {
+    if (mapInstance) {
+      mapInstance.rotateBy(-45);
+      const arBtn = document.getElementById('btnAutoRotate');
+      if (arBtn) { arBtn.textContent = 'GPS Face: OFF'; arBtn.classList.remove('active-toggle'); }
+    }
+  });
+  document.getElementById('btnHudRotR')?.addEventListener('click', () => {
+    if (mapInstance) {
+      mapInstance.rotateBy(45);
+      const arBtn = document.getElementById('btnAutoRotate');
+      if (arBtn) { arBtn.textContent = 'GPS Face: OFF'; arBtn.classList.remove('active-toggle'); }
+    }
+  });
+  document.getElementById('btnHudPause')?.addEventListener('click', pauseGpsTracking);
   document.getElementById('btnMapLayerToggle').addEventListener('click', toggleMapLayer);
   document.getElementById('btnFollowToggle').addEventListener('click', toggleFollowMode);
   document.getElementById('btnCacheAreaTiles').addEventListener('click', cacheVisibleMapTiles);
@@ -1284,8 +1541,14 @@ document.addEventListener('DOMContentLoaded', () => {
       notes
     };
 
+    const sig = `${date}|${fmt2(startOdo)}|${fmt2(distance)}|${fmt2(endOdo)}`;
+    if (state.lastSavedTripSig === sig) {
+      showToast('Trip already recorded to prevent duplicate entry');
+      return;
+    }
     state.trips.unshift(trip);
     state.odometer = endOdo;
+    state.lastSavedTripSig = sig;
     saveState();
     renderAll();
     document.getElementById('tripNotes').value = '';
@@ -1319,13 +1582,13 @@ document.addEventListener('DOMContentLoaded', () => {
       `"${(t.notes || '').replace(/"/g, '""')}"`
     ]);
     const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    downloadFile(csv, `nwow-wsp-trips-v2.0.55-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv');
+    downloadFile(csv, `nwow-wsp-trips-v2.0.56-beta-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv');
   });
 
   document.getElementById('btnExportJson').addEventListener('click', () => {
     downloadFile(
       JSON.stringify(state, null, 2),
-      `nwow-wsp-backup-v2.0.55-${new Date().toISOString().slice(0, 10)}.json`,
+      `nwow-wsp-backup-v2.0.56-beta-${new Date().toISOString().slice(0, 10)}.json`,
       'application/json'
     );
   });

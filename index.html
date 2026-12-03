@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>NWOW WSP Monitor v2.0.55</title>
+  <title>NWOW WSP Monitor v2.0.56 beta</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -19,7 +19,7 @@
       <div>
         <div class="badge-row">
           <span class="badge">NWOW WSP</span>
-          <span class="badge badge-muted">v2.0.55 • Speed &amp; Sag Aware</span>
+          <span class="badge badge-muted">v2.0.56 beta • Speed &amp; Sag Aware</span>
         </div>
         <h1>E-Bike Telemetry &amp; Log</h1>
       </div>
@@ -62,7 +62,7 @@
         <div class="card-header">
           <div>
             <h2>Live GPS &amp; Road Route Planner</h2>
-            <p id="gpsStatus" class="subtext">Ready • Tap Start Ride to track along designated road</p>
+            <p id="gpsStatus" class="subtext">Ready • Tap Start Trip to track along designated road</p>
           </div>
           <span id="gpsSpeedBadge" class="speed-pill">0.00 km/h</span>
         </div>
@@ -83,7 +83,7 @@
         </div>
 
         <div class="gps-actions">
-          <button type="button" id="btnStartGps" class="btn btn-primary">Start Ride</button>
+          <button type="button" id="btnStartGps" class="btn btn-primary">Start Trip</button>
           <button type="button" id="btnPauseGps" class="btn btn-secondary" disabled>Pause</button>
           <button type="button" id="btnStopApplyGps" class="btn btn-accent" disabled>Finish &amp; Fill</button>
         </div>
@@ -102,6 +102,12 @@
 
           <div class="map-sub-actions">
             <button type="button" id="btnLocateNow" class="btn btn-secondary btn-sm">Center Me</button>
+            <button type="button" id="btnZoomIn" class="btn btn-secondary btn-sm">Zoom +</button>
+            <button type="button" id="btnZoomOut" class="btn btn-secondary btn-sm">Zoom -</button>
+            <button type="button" id="btnRotateL" class="btn btn-secondary btn-sm">Rot -45°</button>
+            <button type="button" id="btnRotateR" class="btn btn-secondary btn-sm">Rot +45°</button>
+            <button type="button" id="btnAutoRotate" class="btn btn-secondary btn-sm active-toggle">GPS Face: ON</button>
+            <button type="button" id="btnToggleMapVis" class="btn btn-secondary btn-sm">Hide Map</button>
             <button type="button" id="btnCacheAreaTiles" class="btn btn-secondary btn-sm">Cache Tiles</button>
             <label class="btn btn-secondary btn-sm file-label">Import Offline Map
               <input type="file" id="offlineTileFolder" webkitdirectory directory multiple accept=".png,.jpg,.jpeg,.webp" hidden />
@@ -110,7 +116,36 @@
           </div>
 
           <div id="realMapContainer" class="real-map-box offline-map-box" aria-label="Offline GPS map">
-            <canvas id="offlineMapCanvas" aria-label="Map canvas. Tap to add route waypoint; drag to pan; pinch or wheel to zoom."></canvas>
+            <canvas id="offlineMapCanvas" aria-label="Map canvas. Tap to add route waypoint; drag to pan; pinch or wheel to zoom; rotates 360 degrees."></canvas>
+            <div id="fullTripHud" class="full-trip-hud hidden">
+              <div class="hud-top-row">
+                <div>
+                  <span class="hud-badge">FULL-SCREEN TRIP</span>
+                  <strong id="hudStatusText">GPS Active</strong>
+                </div>
+                <div class="hud-top-actions">
+                  <button type="button" id="btnHudToggleControls" class="btn btn-secondary btn-sm">Hide Controls</button>
+                  <button type="button" id="btnHudFinishTrip" class="btn btn-accent btn-sm">Finish &amp; Fill</button>
+                </div>
+              </div>
+              <div id="hudCollapsibleBody" class="hud-body">
+                <div class="hud-metrics-grid">
+                  <div class="hud-stat"><span>GPS Dist</span><strong id="hudDist">0.00 km</strong></div>
+                  <div class="hud-stat"><span>Speed</span><strong id="hudSpeed">0.00 km/h</strong></div>
+                  <div class="hud-stat"><span>Est. Volt Used</span><strong id="hudVoltUsed">0.00 V</strong></div>
+                  <div class="hud-stat"><span>Est. Volt Left</span><strong id="hudVoltEst">79.00 V</strong></div>
+                  <div class="hud-stat"><span>ODO (Live)</span><strong id="hudOdo">400.00 km</strong></div>
+                  <div class="hud-stat"><span>Duration</span><strong id="hudTime">00:00:00</strong></div>
+                </div>
+                <div class="hud-quick-controls">
+                  <button type="button" id="btnHudZoomIn" class="btn btn-secondary btn-sm">+</button>
+                  <button type="button" id="btnHudZoomOut" class="btn btn-secondary btn-sm">-</button>
+                  <button type="button" id="btnHudRotL" class="btn btn-secondary btn-sm">↺ 45°</button>
+                  <button type="button" id="btnHudRotR" class="btn btn-secondary btn-sm">↻ 45°</button>
+                  <button type="button" id="btnHudPause" class="btn btn-secondary btn-sm">Pause</button>
+                </div>
+              </div>
+            </div>
             <div class="map-compass" id="mapCompass" aria-label="Heading indicator"><span>N</span><i></i></div>
             <div class="map-attribution">© OpenStreetMap contributors</div>
             <div class="map-offline-status" id="mapOfflineStatus">Map tiles load when available • GPS works offline</div>
@@ -295,6 +330,26 @@
           </div>
         </div>
 
+        <div class="sag-matrix-box">
+          <h3>Distance Voltage Cost &amp; Sufficiency (20 km ≈ 3.00–4.00 V)</h3>
+          <div class="sag-row">
+            <span>5 km / 10 km / 15 km / 20 km Est.:</span>
+            <strong>~0.75–1.00V / ~1.50–2.00V / ~2.25–3.00V / ~3.00–4.00V</strong>
+          </div>
+          <div class="sag-row">
+            <span>Est. Remaining Distance:</span>
+            <strong id="batRemainingDist">Calculating...</strong>
+          </div>
+          <div class="sag-row">
+            <span>Est. Route Voltage Cost:</span>
+            <strong id="batRouteVoltCost">Calculating...</strong>
+          </div>
+          <div class="sag-row">
+            <span>Route Sufficiency Advisory:</span>
+            <strong id="batSufficiencyAdvisory">Checking...</strong>
+          </div>
+        </div>
+
         <div class="info-callout">
           <strong>Rested vs. Unrested Voltage Guide:</strong>
           <p>
@@ -409,7 +464,7 @@
     </main>
 
     <footer class="app-footer">
-      <span>NWOW WSP Monitor v2.0.55 • Offline &amp; Standalone PWA</span>
+      <span>NWOW WSP Monitor v2.0.56 beta • Offline &amp; Standalone PWA</span>
     </footer>
   </div>
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nwow-wsp-monitor-v2.0.55';
+const CACHE_NAME = 'nwow-wsp-monitor-v2.0.56-beta';
 const TILE_CACHE_NAME = 'nwow-wsp-map-tiles-v1';
 const ASSETS = [
   './',

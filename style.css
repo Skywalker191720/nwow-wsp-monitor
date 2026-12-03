@@ -804,3 +804,85 @@ button, input, select, label, a, .btn, .tab-btn, .odo-pill, .text-btn {
 .map-compass i { position:absolute; width:3px; height:13px; top:7px; left:17px; background:#e53935; border-radius:3px; transform-origin:50% 12px; }
 .map-attribution { position:absolute; right:4px; bottom:25px; padding:2px 5px; font-size:9px; color:#334155; background:#ffffffd9; border-radius:4px; pointer-events:none; }
 .map-offline-status { position:absolute; left:7px; bottom:7px; max-width:80%; padding:4px 7px; border-radius:6px; color:#334155; background:#ffffffdf; font-size:10px; pointer-events:none; }
+
+
+/* v2.0.56 beta full-screen trip mode & HUD */
+.fullscreen-trip-map {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 900 !important;
+  border-radius: 0 !important;
+  border: none !important;
+  margin: 0 !important;
+}
+
+.full-trip-hud {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 56px;
+  z-index: 920;
+  background: rgba(11, 17, 32, 0.88);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  color: var(--text);
+}
+
+.hud-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.hud-badge {
+  display: inline-block;
+  background: rgba(56, 189, 248, 0.2);
+  color: var(--primary);
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-right: 6px;
+}
+
+.hud-top-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.hud-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.hud-stat {
+  background: rgba(27, 38, 64, 0.92);
+  border-radius: 8px;
+  padding: 6px 8px;
+  text-align: center;
+}
+
+.hud-stat span {
+  display: block;
+  font-size: 0.65rem;
+  color: var(--muted);
+}
+
+.hud-stat strong {
+  font-size: 0.82rem;
+  color: var(--text);
+}
+
+.hud-quick-controls {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
