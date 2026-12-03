@@ -72,6 +72,12 @@ h2 {
   margin-bottom: 2px;
 }
 
+h3 {
+  font-size: 0.92rem;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
 .subtext {
   font-size: 0.78rem;
   color: var(--muted);
@@ -83,7 +89,7 @@ h2 {
   border-radius: 12px;
   padding: 8px 12px;
   text-align: right;
-  min-width: 112px;
+  min-width: 118px;
   cursor: pointer;
 }
 
@@ -126,7 +132,7 @@ h2 {
 }
 
 .compact-suffix input {
-  width: 105px;
+  width: 115px;
   padding: 7px 30px 7px 9px;
   font-size: 0.86rem;
 }
@@ -222,6 +228,59 @@ h2 {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+}
+
+.map-planner-box {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.map-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.offline-map-canvas {
+  width: 100%;
+  height: 200px;
+  background: #0d172a;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: block;
+  margin-bottom: 10px;
+  touch-action: manipulation;
+  cursor: crosshair;
+}
+
+.map-controls-grid {
+  margin-bottom: 10px;
+}
+
+.advisor-panel {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.verdict-ok {
+  color: var(--accent);
+}
+
+.verdict-warn {
+  color: var(--warn);
+}
+
+.verdict-no {
+  color: #fca5a5;
 }
 
 .charge-actions-grid {

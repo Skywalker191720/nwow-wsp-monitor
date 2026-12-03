@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>NWOW WSP Monitor v2.0</title>
+  <title>NWOW WSP Monitor v2.0.1</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -20,13 +20,13 @@
       <div>
         <div class="badge-row">
           <span class="badge">NWOW WSP</span>
-          <span class="badge badge-muted">v2.0.0 • 72V 32Ah SLA</span>
+          <span class="badge badge-muted">v2.0.1 • 72V 32Ah SLA</span>
         </div>
         <h1>E-Bike Telemetry &amp; Log</h1>
       </div>
       <div class="odo-pill" title="Tap to edit total odometer directly">
         <span class="odo-label">ODO (TAP TO EDIT)</span>
-        <span id="headerOdo" class="odo-val">400.0 km</span>
+        <span id="headerOdo" class="odo-val">400.00 km</span>
       </div>
     </header>
 
@@ -36,7 +36,7 @@
         <label for="manualOdoInput" class="odo-inline-label">Total Odometer</label>
         <div class="odo-edit-controls">
           <div class="input-suffix compact-suffix">
-            <input type="number" id="manualOdoInput" step="0.1" min="0" placeholder="400.0" />
+            <input type="number" id="manualOdoInput" step="0.01" min="0" placeholder="400.00" />
             <span>km</span>
           </div>
           <button type="button" id="btnSaveManualOdo" class="btn btn-secondary btn-sm">Update Odo</button>
@@ -52,16 +52,16 @@
       <button class="tab-btn" data-tab="historyTab">History</button>
     </nav>
 
-    <!-- TAB 1: LOG & GPS -->
+    <!-- TAB 1: LOG & GPS + OFFLINE VECTOR MAP & ROUTE REACH ADVISOR -->
     <main id="tripTab" class="tab-panel active">
-      <!-- Live GPS Tracker Card -->
+      <!-- Live GPS Tracker & Offline Route/Reach Card -->
       <section class="card gps-card">
         <div class="card-header">
           <div>
-            <h2>Live GPS Trip Tracker</h2>
-            <p id="gpsStatus" class="subtext">Ready • Tap Start Ride to measure exact km</p>
+            <h2>Live GPS &amp; Offline Route Planner</h2>
+            <p id="gpsStatus" class="subtext">Ready • Tap Start Ride or set destination / distance</p>
           </div>
-          <span id="gpsSpeedBadge" class="speed-pill">0.0 km/h</span>
+          <span id="gpsSpeedBadge" class="speed-pill">0.00 km/h</span>
         </div>
 
         <div class="gps-metrics">
@@ -84,6 +84,57 @@
           <button type="button" id="btnPauseGps" class="btn btn-secondary" disabled>Pause</button>
           <button type="button" id="btnStopApplyGps" class="btn btn-accent" disabled>Finish &amp; Fill</button>
         </div>
+
+        <!-- Offline Canvas Map GPS & Destination Reach Estimator -->
+        <div class="map-planner-box">
+          <div class="map-header-row">
+            <div>
+              <h3>Offline Map GPS &amp; Reach Check</h3>
+              <p class="subtext">Tap map to drop destination pin or enter target km/speed</p>
+            </div>
+            <button type="button" id="btnUseCurrentLoc" class="btn btn-secondary btn-sm">Pin GPS Here</button>
+          </div>
+
+          <canvas id="offlineMapCanvas" class="offline-map-canvas" width="500" height="210"></canvas>
+
+          <div class="form-grid map-controls-grid">
+            <div class="field">
+              <label for="routeTargetKm">Target / Route Distance (km)</label>
+              <input type="number" id="routeTargetKm" step="0.01" min="0.01" value="1.10" />
+            </div>
+            <div class="field">
+              <label for="routeStartVolt">Starting Voltage (V)</label>
+              <input type="number" id="routeStartVolt" step="0.01" min="60.00" max="86.00" value="79.00" />
+            </div>
+            <div class="field">
+              <label for="routeAvgSpeed">Expected Speed (km/h)</label>
+              <input type="number" id="routeAvgSpeed" step="0.01" min="1.00" max="80.00" value="25.00" />
+            </div>
+            <div class="field">
+              <label for="routeSpeedMode">Ride Speed Profile</label>
+              <select id="routeSpeedMode">
+                <option value="1">Speed 1 (Eco ~18 km/h)</option>
+                <option value="2" selected>Speed 2 (Normal ~25 km/h)</option>
+                <option value="3">Speed 3 (Sport ~34 km/h)</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="routeAdvisorBox" class="advisor-panel">
+            <div class="est-row">
+              <span>Estimated Ride Time:</span>
+              <strong id="advRideTime">0.00 hrs (00m)</strong>
+            </div>
+            <div class="est-row">
+              <span>Estimated Voltage Drop:</span>
+              <strong id="advVoltDrop">0.00 V (Est. Arrival: --.-- V)</strong>
+            </div>
+            <div class="est-row">
+              <span>Battery Reach Verdict:</span>
+              <strong id="advReachVerdict" class="verdict-ok">Checking...</strong>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- Trip Entry Form -->
@@ -104,7 +155,7 @@
           <div class="field">
             <label for="currentOdo">Current Odometer</label>
             <div class="input-suffix">
-              <input type="number" id="currentOdo" step="0.1" min="0" placeholder="400.0" required />
+              <input type="number" id="currentOdo" step="0.01" min="0" placeholder="400.00" required />
               <span>km</span>
             </div>
           </div>
@@ -113,7 +164,7 @@
           <div class="field">
             <label for="beforeVolt">Before Use Voltage</label>
             <select id="beforeVolt" required></select>
-            <small id="beforeSocHint" class="hint-text">SLA Est: --%</small>
+            <small id="beforeSocHint" class="hint-text">SLA Est: 0.00%</small>
           </div>
 
           <!-- Speed Mode Used -->
@@ -126,24 +177,24 @@
             </select>
           </div>
 
-          <!-- Distance Travelled Dropdown + Exact Decimal Input -->
+          <!-- Distance Travelled Dropdown (0.10-0.90, 1.10-1.90 ... 100.10-100.90) + Exact 2-Decimal Input -->
           <div class="field full-span">
-            <label for="distDropdown">Distance Travelled (Includes 1.1km &amp; Exact Decimal)</label>
+            <label for="distDropdown">Distance Travelled (0.10–100.90 km + Exact 2 Decimals)</label>
             <div class="split-input">
               <select id="distDropdown"></select>
-              <div id="customDistWrap" class="input-suffix hidden">
-                <input type="number" id="customDistInput" step="0.01" min="0" placeholder="1.1" />
+              <div id="customDistWrap" class="input-suffix">
+                <input type="number" id="customDistInput" step="0.01" min="0" placeholder="1.10" />
                 <span>km</span>
               </div>
             </div>
-            <small id="newOdoPreview" class="hint-text">Updated Odometer after trip: -- km</small>
+            <small id="newOdoPreview" class="hint-text">Updated Odometer after trip: 0.00 km</small>
           </div>
 
           <!-- After Use Voltage -->
           <div class="field">
             <label for="afterVolt">After Use Voltage</label>
             <select id="afterVolt" required></select>
-            <small id="afterSocHint" class="hint-text">SLA Est: --%</small>
+            <small id="afterSocHint" class="hint-text">SLA Est: 0.00%</small>
           </div>
 
           <!-- Voltage State (Resting vs Not Resting) -->
@@ -167,7 +218,7 @@
           <!-- Optional Trip Notes -->
           <div class="field full-span">
             <label for="tripNotes">Notes (Route, cargo, uphill, wind)</label>
-            <input type="text" id="tripNotes" placeholder="e.g., 1.1km loop, light load" />
+            <input type="text" id="tripNotes" placeholder="e.g., 1.10 km loop, light load" />
           </div>
         </div>
 
@@ -179,12 +230,12 @@
     <main id="batteryTab" class="tab-panel">
       <section class="card">
         <h2>72V 32Ah Lead-Acid (SLA) Health</h2>
-        <p class="subtext">1500W Motor • 80.0V Full Charge • 72.0V ~50% SLA • 63.0V Cutoff</p>
+        <p class="subtext">1500W Motor • 80.00V Full Charge • 72.00V ~50% SLA • 63.00V Cutoff</p>
 
         <div class="soc-meter-wrap">
           <div class="soc-header">
-            <span id="latestVoltLabel">Latest Reading: -- V</span>
-            <span id="latestSocLabel">--%</span>
+            <span id="latestVoltLabel">Latest Reading: 0.00 V</span>
+            <span id="latestSocLabel">0.00%</span>
           </div>
           <div class="progress-track">
             <div id="socBarFill" class="progress-fill" style="width: 0%"></div>
@@ -195,26 +246,26 @@
         <div class="info-callout">
           <strong>Rested vs. Unrested Voltage Guide:</strong>
           <p>
-            <strong>Unrested Voltage</strong> right after charging often reads <strong>80V+ (e.g., 80.5V–83V)</strong> due to surface charge, or sags lower right after riding. <strong>Rested Voltage</strong> is measured after resting so the pack settles closer to true state of charge.
+            <strong>Unrested Voltage</strong> right after charging often reads <strong>80.00V+ (e.g., 80.50V–83.50V)</strong> due to surface charge, or sags lower right after riding. <strong>Rested Voltage</strong> is measured after resting so the pack settles closer to true state of charge.
           </p>
         </div>
 
         <div class="stats-grid">
           <div class="stat-card">
             <span class="stat-label">Avg Efficiency</span>
-            <span id="statEfficiency" class="stat-val">-- V/km</span>
+            <span id="statEfficiency" class="stat-val">0.00 V/km</span>
           </div>
           <div class="stat-card">
             <span class="stat-label">Est. Range Left</span>
-            <span id="statEstRange" class="stat-val">-- km</span>
+            <span id="statEstRange" class="stat-val">0.00 km</span>
           </div>
           <div class="stat-card">
             <span class="stat-label">Total Logged</span>
-            <span id="statTotalKm" class="stat-val">0.0 km</span>
+            <span id="statTotalKm" class="stat-val">0.00 km</span>
           </div>
           <div class="stat-card">
             <span class="stat-label">Maintenance Alert</span>
-            <span id="statMaint" class="stat-val">OK</span>
+            <span id="statMaint" class="stat-val">0.00 km left</span>
           </div>
         </div>
       </section>
@@ -226,7 +277,7 @@
         <div class="card-header">
           <div>
             <h2>72V 5A Charging Clock &amp; Alarm</h2>
-            <p class="subtext">Estimated full charge time from Rested Voltage + 15-min excess warning</p>
+            <p class="subtext">8.50 hrs (8½h) baseline from 72.00V to 80.00V+ full charge + excess warning</p>
           </div>
           <button type="button" id="btnEnableNotif" class="btn btn-secondary btn-sm">Enable Alerts</button>
         </div>
@@ -248,16 +299,16 @@
 
         <div class="estimate-panel">
           <div class="est-row">
-            <span>Est. Time to Full Charge (80V):</span>
-            <strong id="estChargeDuration">-- hrs</strong>
+            <span>Est. Time to Full Charge (80.00V+):</span>
+            <strong id="estChargeDuration">8.50 hrs (08h 30m)</strong>
           </div>
           <div class="est-row">
-            <span>Unrested / Charger Peak Reference:</span>
-            <strong id="unrestedRefText">80.5V–83.5V+ (Unrested) vs ~80.0V (Rested Full)</strong>
+            <span>72.00V → 80.00V+ Benchmark:</span>
+            <strong id="benchmarkRefText">8.50 hrs from 72.00V (Unrested peak 80.00V–83.50V+)</strong>
           </div>
           <div class="est-row">
             <span>Overcharge Warning Trigger:</span>
-            <strong id="overchargeTriggerText">+15 mins after timer ends</strong>
+            <strong id="overchargeTriggerText">+15.00 mins excess → Overcharge warning</strong>
           </div>
         </div>
 
@@ -304,7 +355,7 @@
     </main>
 
     <footer class="app-footer">
-      <span>NWOW WSP Monitor v2.0.0 • Offline &amp; Installable PWA</span>
+      <span>NWOW WSP Monitor v2.0.1 • Offline &amp; Installable PWA</span>
     </footer>
   </div>
 
