@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nwow-wsp-monitor-v2.0.53-alpha';
+const CACHE_NAME = 'nwow-wsp-monitor-v2.0.54-alpha';
 const TILE_CACHE_NAME = 'nwow-wsp-map-tiles-v1';
 const ASSETS = [
   './',
@@ -55,6 +55,8 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    caches.match(event.request).then((cached) => cached || fetch(event.request)).catch(() =>
+      event.request.mode === 'navigate' ? caches.match('./index.html') : Response.error()
+    )
   );
 });
