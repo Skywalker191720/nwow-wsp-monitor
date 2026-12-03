@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nwow-wsp-monitor-v2.0.53-beta';
+const CACHE_NAME = 'nwow-wsp-monitor-v2.0.53-alpha';
 const TILE_CACHE_NAME = 'nwow-wsp-map-tiles-v1';
 const ASSETS = [
   './',
@@ -7,9 +7,7 @@ const ASSETS = [
   './app.js',
   './manifest.json',
   './icons/icon-192.png',
-  './icons/icon-512.png',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+  './icons/icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {

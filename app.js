@@ -1,4 +1,4 @@
-const APP_VERSION = '2.0.53-beta';
+const APP_VERSION = '2.0.53-alpha';
 const STORAGE_KEY_V2_0_4 = 'nwow_wsp_monitor_v2_0_4';
 const STORAGE_KEY_V2_0_3 = 'nwow_wsp_monitor_v2_0_3';
 const STORAGE_KEY_V2_0_2 = 'nwow_wsp_monitor_v2_0_2';
@@ -358,10 +358,12 @@ function updateLiveFormHints() {
     `Updated Odometer after trip: ${fmt2(odo + dist)} km`;
 
   const routeVoltEl = document.getElementById('routeStartVolt');
-  if (document.activeElement !== routeVoltEl) {
+  if (routeVoltEl && document.activeElement !== routeVoltEl) {
     routeVoltEl.value = fmt2(bV);
   }
-  updateRouteAdvisor();
+  if (document.getElementById('routeTargetKm')) {
+    updateRouteAdvisor();
+  }
   updateChargeRemindersEverywhere();
 }
 
@@ -450,347 +452,15 @@ function polylineLengthKm(coords) {
   return total;
 }
 
-async function computeRoadRouteFromWaypoints(waypoints) {
-  if (!waypoints || waypoints.length < 2) return;
 
-  let geom = waypoints.map((p) => [p.lat, p.lon]);
-  let distKm = polylineLengthKm(geom);
 
-  try {
-    const coordStr = waypoints.map((p) => `${p.lon},${p.lat}`).join(';');
-    const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`;
-    const resp = await fetch(url);
-    if (resp.ok) {
-      const data = await resp.json();
-      if (data.code === 'Ok' && data.routes && data.routes[0]) {
-        const r = data.routes[0];
-        distKm = parseFloat((r.distance / 1000).toFixed(2));
-        if (r.geometry && Array.isArray(r.geometry.coordinates)) {
-          geom = r.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
-        }
-        document.getElementById('routeStatusText').textContent =
-          `Road route snapped (${fmt2(distKm)} km) • Saved for offline use`;
-      }
-    }
-  } catch (e) {
-    document.getElementById('routeStatusText').textContent =
-      `Offline/saved route active (${fmt2(distKm)} km)`;
-  }
 
-  state.roadGeometry = geom;
-  state.roadDistanceKm = parseFloat(Math.max(0.10, distKm).toFixed(2));
-  saveState();
 
-  if (window.L && roadPolyline) {
-    roadPolyline.setLatLngs(state.roadGeometry);
-  }
 
-  syncRoadDistanceToInputs(state.roadDistanceKm);
-}
 
-function syncRoadDistanceToInputs(km) {
-  const valStr = fmt2(km);
-  document.getElementById('routeTargetKm').value = valStr;
-  document.getElementById('distDropdown').value = 'custom';
-  document.getElementById('customDistWrap').classList.remove('hidden');
-  document.getElementById('customDistInput').value = valStr;
-  updateLiveFormHints();
-}
 
-function renderWaypointMarkers() {
-  if (!mapInstance) return;
-  waypointMarkers.forEach((m) => mapInstance.removeLayer(m));
-  waypointMarkers = [];
 
-  state.routeWaypoints.forEach((pt, idx) => {
-    const label = idx === 0 ? 'Start' : idx === state.routeWaypoints.length - 1 ? 'End' : `Stop ${idx}`;
-    const mk = L.marker([pt.lat, pt.lon]).addTo(mapInstance).bindPopup(`${label} (${pt.lat.toFixed(4)}, ${pt.lon.toFixed(4)})`);
-    waypointMarkers.push(mk);
-  });
-}
 
-async function addRoadWaypoint(lat, lon, resetRoute = false) {
-  if (resetRoute || state.routeWaypoints.length >= 4) {
-    const origin = state.lastPos || { lat, lon };
-    state.routeWaypoints = [
-      { lat: origin.lat, lon: origin.lon },
-      { lat, lon }
-    ];
-  } else if (state.routeWaypoints.length === 0) {
-    const origin = state.lastPos || { lat, lon };
-    state.routeWaypoints = [
-      { lat: origin.lat, lon: origin.lon },
-      { lat, lon }
-    ];
-  } else {
-    state.routeWaypoints.push({ lat, lon });
-  }
-
-  renderWaypointMarkers();
-  await computeRoadRouteFromWaypoints(state.routeWaypoints);
-  showToast(`Road route updated: ${fmt2(state.roadDistanceKm)} km`);
-}
-
-function parseGoogleMapsInput(rawText) {
-  const text = (rawText || '').trim();
-  if (!text) return null;
-
-  const points = [];
-  const pairRegex = /(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/g;
-  let match;
-  while ((match = pairRegex.exec(text)) !== null) {
-    const lat = parseFloat(match[1]);
-    const lon = parseFloat(match[2]);
-    if (lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
-      points.push({ lat, lon });
-    }
-  }
-
-  if (points.length >= 2) {
-    return points;
-  }
-  if (points.length === 1 && state.lastPos) {
-    return [{ lat: state.lastPos.lat, lon: state.lastPos.lon }, points[0]];
-  }
-  return null;
-}
-
-async function loadRouteFromGoogleMapsInput() {
-  const inputVal = document.getElementById('gmapsRouteInput').value;
-  const parsedPts = parseGoogleMapsInput(inputVal);
-  if (!parsedPts || parsedPts.length < 2) {
-    showToast('Paste a Google Maps link/coords with origin & destination (lat,lng)');
-    return;
-  }
-
-  state.routeWaypoints = parsedPts;
-  renderWaypointMarkers();
-  await computeRoadRouteFromWaypoints(state.routeWaypoints);
-  if (window.L && mapInstance && parsedPts[0]) {
-    mapInstance.setView([parsedPts[0].lat, parsedPts[0].lon], 15);
-  }
-  showToast(`Loaded ${parsedPts.length}-point road route (${fmt2(state.roadDistanceKm)} km)`);
-}
-
-function openGoogleMapsRoutePicker() {
-  const origin = state.lastPos || { lat: 14.2118, lon: 121.1653 };
-  const dest =
-    state.routeWaypoints.length > 0
-      ? state.routeWaypoints[state.routeWaypoints.length - 1]
-      : origin;
-  const url = `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${dest.lat},${dest.lon}&travelmode=driving`;
-  window.open(url, '_blank', 'noopener,noreferrer');
-  showToast('Opened Google Maps—copy the route URL/coords and paste in "Load Route"');
-}
-
-function saveCurrentRouteOffline() {
-  if (!state.roadGeometry || state.roadGeometry.length < 2) {
-    showToast('Set a road route on the map first');
-    return;
-  }
-  const routeObj = {
-    id: Date.now().toString(),
-    name: `Route ${state.savedRoutes.length + 1} (${fmt2(state.roadDistanceKm)} km)`,
-    distanceKm: state.roadDistanceKm,
-    waypoints: state.routeWaypoints,
-    geometry: state.roadGeometry
-  };
-  state.savedRoutes.unshift(routeObj);
-  saveState();
-  showToast(`Saved "${routeObj.name}" for offline use`);
-}
-
-function exportRouteGpx() {
-  const pts = state.roadGeometry && state.roadGeometry.length > 1
-    ? state.roadGeometry.map(([lat, lon]) => ({ lat, lon }))
-    : state.routeWaypoints;
-
-  if (!pts || pts.length < 2) {
-    showToast('No road route points to export');
-    return;
-  }
-
-  const trkpts = pts
-    .map((p) => `      <trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"></trkpt>`)
-    .join('
-');
-
-  const gpx = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="NWOW WSP Monitor v2.0.4">
-  <trk>
-    <name>NWOW WSP Road Route (${fmt2(state.roadDistanceKm)} km)</name>
-    <trkseg>
-${trkpts}
-    </trkseg>
-  </trk>
-</gpx>`;
-
-  downloadFile(gpx, `nwow-wsp-route-${fmt2(state.roadDistanceKm)}km.gpx`, 'application/gpx+xml');
-}
-
-async function handleRouteFileImport(file) {
-  if (!file) return;
-  const text = await file.text();
-  if (file.name.toLowerCase().endsWith('.gpx') || text.includes('<trkpt')) {
-    const parser = new DOMParser();
-    const xml = parser.parseFromString(text, 'application/xml');
-    const trkpts = Array.from(xml.querySelectorAll('trkpt'));
-    const geom = trkpts
-      .map((el) => [parseFloat(el.getAttribute('lat')), parseFloat(el.getAttribute('lon'))])
-      .filter(([lat, lon]) => !isNaN(lat) && !isNaN(lon));
-
-    if (geom.length >= 2) {
-      state.roadGeometry = geom;
-      state.routeWaypoints = [
-        { lat: geom[0][0], lon: geom[0][1] },
-        { lat: geom[geom.length - 1][0], lon: geom[geom.length - 1][1] }
-      ];
-      state.roadDistanceKm = parseFloat(polylineLengthKm(geom).toFixed(2));
-      saveState();
-      renderWaypointMarkers();
-      if (window.L && roadPolyline) roadPolyline.setLatLngs(state.roadGeometry);
-      syncRoadDistanceToInputs(state.roadDistanceKm);
-      showToast(`Imported GPX road route: ${fmt2(state.roadDistanceKm)} km`);
-      return;
-    }
-  }
-
-  try {
-    const parsed = JSON.parse(text);
-    const geom = Array.isArray(parsed.geometry) ? parsed.geometry : [];
-    if (geom.length >= 2) {
-      state.roadGeometry = geom;
-      state.routeWaypoints = Array.isArray(parsed.waypoints) ? parsed.waypoints : state.routeWaypoints;
-      state.roadDistanceKm =
-        typeof parsed.distanceKm === 'number'
-          ? parseFloat(parsed.distanceKm.toFixed(2))
-          : parseFloat(polylineLengthKm(geom).toFixed(2));
-      saveState();
-      renderWaypointMarkers();
-      if (window.L && roadPolyline) roadPolyline.setLatLngs(state.roadGeometry);
-      syncRoadDistanceToInputs(state.roadDistanceKm);
-      showToast(`Imported JSON road route: ${fmt2(state.roadDistanceKm)} km`);
-      return;
-    }
-  } catch (e) {}
-
-  showToast('Could not read GPX/JSON route file');
-}
-
-function initLeafletMap() {
-  if (!window.L || mapInstance) { const box = document.getElementById('realMapContainer'); if (box) box.dataset.leafletState = 'disabled'; return; }
-  const center = [state.lastPos?.lat ?? 14.2118, state.lastPos?.lon ?? 121.1653];
-  mapInstance = L.map('realMapContainer', { zoomControl: true }).setView(center, 15);
-
-  roadLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; OpenStreetMap'
-  });
-
-  satelliteLayer = L.tileLayer(
-    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    {
-      maxZoom: 19,
-      attribution: '&copy; Esri Satellite'
-    }
-  );
-
-  if (state.mapLayer === 'satellite') {
-    satelliteLayer.addTo(mapInstance);
-    document.getElementById('btnMapLayerToggle').textContent = 'Layer: Satellite';
-  } else {
-    roadLayer.addTo(mapInstance);
-    document.getElementById('btnMapLayerToggle').textContent = 'Layer: Road';
-  }
-
-  userMarker = L.circleMarker(center, {
-    radius: 8,
-    color: '#061325',
-    weight: 2,
-    fillColor: '#10b981',
-    fillOpacity: 1
-  }).addTo(mapInstance).bindPopup('Your GPS Position');
-
-  trackPolyline = L.polyline([], { color: '#10b981', weight: 4 }).addTo(mapInstance);
-  roadPolyline = L.polyline(state.roadGeometry || [], { color: '#38bdf8', weight: 4 }).addTo(mapInstance);
-
-  renderWaypointMarkers();
-
-  mapInstance.on('click', (e) => {
-    addRoadWaypoint(e.latlng.lat, e.latlng.lng, false);
-  });
-
-  startContinuousFollowGps();
-}
-
-function toggleMapLayer() {
-  if (!mapInstance) return;
-  if (state.mapLayer === 'road') {
-    mapInstance.removeLayer(roadLayer);
-    satelliteLayer.addTo(mapInstance);
-    state.mapLayer = 'satellite';
-    document.getElementById('btnMapLayerToggle').textContent = 'Layer: Satellite';
-  } else {
-    mapInstance.removeLayer(satelliteLayer);
-    roadLayer.addTo(mapInstance);
-    state.mapLayer = 'road';
-    document.getElementById('btnMapLayerToggle').textContent = 'Layer: Road';
-  }
-  saveState();
-}
-
-function toggleFollowMode() {
-  state.followGps = !state.followGps;
-  saveState();
-  const btn = document.getElementById('btnFollowToggle');
-  btn.textContent = `Follow: ${state.followGps ? 'ON' : 'OFF'}`;
-  btn.classList.toggle('active-toggle', state.followGps);
-  if (state.followGps && mapInstance && state.lastPos) {
-    mapInstance.panTo([state.lastPos.lat, state.lastPos.lon]);
-  }
-}
-
-async function cacheVisibleMapTiles() {
-  if (!('caches' in window) || !mapInstance) {
-    showToast('Tile cache unavailable in this browser');
-    return;
-  }
-  const zoom = mapInstance.getZoom();
-  const center = mapInstance.getCenter();
-  const lat2tile = (lat, z) =>
-    Math.floor(((1 - Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) / Math.PI) / 2) * Math.pow(2, z));
-  const lon2tile = (lon, z) => Math.floor(((lon + 180) / 360) * Math.pow(2, z));
-
-  const cx = lon2tile(center.lng, zoom);
-  const cy = lat2tile(center.lat, zoom);
-  const urls = [];
-
-  for (let dx = -1; dx <= 1; dx++) {
-    for (let dy = -1; dy <= 1; dy++) {
-      const x = cx + dx;
-      const y = cy + dy;
-      urls.push(`https://a.tile.openstreetmap.org/${zoom}/${x}/${y}.png`);
-      urls.push(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${y}/${x}`);
-    }
-  }
-
-  try {
-    const cache = await caches.open(TILE_CACHE_NAME);
-    let saved = 0;
-    for (const u of urls) {
-      try {
-        const resp = await fetch(u, { mode: 'cors' });
-        if (resp.ok) {
-          await cache.put(u, resp);
-          saved++;
-        }
-      } catch (e) {}
-    }
-    showToast(`Cached ${saved} map tiles for offline fallback`);
-  } catch (e) {
-    showToast('Could not cache map tiles');
-  }
-}
 
 function formatHMS(totalSec) {
   const sec = Math.max(0, Math.floor(totalSec));
@@ -800,112 +470,7 @@ function formatHMS(totalSec) {
   return `${h}:${m}:${s}`;
 }
 
-function startContinuousFollowGps() {
-  if (!('geolocation' in navigator) || backgroundWatchId !== null) return;
-  backgroundWatchId = navigator.geolocation.watchPosition(
-    (pos) => {
-      const { latitude, longitude, accuracy, speed } = pos.coords;
-      state.lastPos = { lat: latitude, lon: longitude };
-      saveState();
 
-      document.getElementById('gpsAccDisplay').textContent = `${fmt2(accuracy, 0)} m`;
-      const speedKmh = speed !== null && speed >= 0 ? speed * 3.6 : 0;
-      if (!gpsActive) {
-        document.getElementById('gpsSpeedBadge').textContent = `${fmt2(speedKmh)} km/h`;
-      }
-
-      if (window.L && mapInstance && userMarker) {
-        userMarker.setLatLng([latitude, longitude]);
-        if (state.followGps) {
-          mapInstance.panTo([latitude, longitude], { animate: true });
-        }
-      }
-
-      if (gpsActive && !gpsPaused) {
-        document.getElementById('gpsSpeedBadge').textContent = `${fmt2(speedKmh)} km/h`;
-        trackLatLngs.push([latitude, longitude]);
-        if (window.L && trackPolyline) trackPolyline.setLatLngs(trackLatLngs);
-
-        if (accuracy <= 45 && lastCoords) {
-          const delta = haversineKm(lastCoords.lat, lastCoords.lon, latitude, longitude);
-          if (delta >= 0.002) {
-            gpsDistanceKm += delta;
-            document.getElementById('gpsDistDisplay').textContent = `${fmt2(gpsDistanceKm)} km`;
-          }
-        }
-        lastCoords = { lat: latitude, lon: longitude };
-      }
-    },
-    (err) => {
-      if (gpsActive) {
-        document.getElementById('gpsStatus').textContent = `GPS Error: ${err.message}`;
-      }
-    },
-    { enableHighAccuracy: true, maximumAge: 1500, timeout: 12000 }
-  );
-}
-
-function startGpsTracking() {
-  if (!('geolocation' in navigator)) {
-    showToast('GPS is not supported in this browser.');
-    return;
-  }
-  if (!gpsActive) {
-    gpsDistanceKm = 0;
-    gpsElapsedSec = 0;
-    lastCoords = state.lastPos ? { ...state.lastPos } : null;
-    trackLatLngs = state.lastPos ? [[state.lastPos.lat, state.lastPos.lon]] : [];
-    if (window.L && trackPolyline) trackPolyline.setLatLngs(trackLatLngs);
-    setDefaultDates();
-  }
-  gpsActive = true;
-  gpsPaused = false;
-  document.getElementById('gpsStatus').textContent = 'Tracking GPS • Following designated road route';
-  document.getElementById('btnStartGps').disabled = true;
-  document.getElementById('btnPauseGps').disabled = false;
-  document.getElementById('btnStopApplyGps').disabled = false;
-
-  clearInterval(gpsTimerInterval);
-  gpsTimerInterval = setInterval(() => {
-    if (!gpsPaused) {
-      gpsElapsedSec += 1;
-      document.getElementById('gpsTimerDisplay').textContent = formatHMS(gpsElapsedSec);
-    }
-  }, 1000);
-}
-
-function pauseGpsTracking() {
-  gpsPaused = !gpsPaused;
-  document.getElementById('btnPauseGps').textContent = gpsPaused ? 'Resume' : 'Pause';
-  document.getElementById('gpsStatus').textContent = gpsPaused ? 'GPS Paused' : 'Tracking GPS...';
-}
-
-function finishAndFillGps() {
-  clearInterval(gpsTimerInterval);
-
-  const exactGpsKm = parseFloat(gpsDistanceKm.toFixed(2));
-  const roadKm = parseFloat(parseFloat(document.getElementById('routeTargetKm').value || '0').toFixed(2));
-  const finalKm = exactGpsKm > 0 ? exactGpsKm : roadKm > 0 ? roadKm : 1.10;
-
-  document.getElementById('distDropdown').value = 'custom';
-  document.getElementById('customDistWrap').classList.remove('hidden');
-  document.getElementById('customDistInput').value = fmt2(finalKm);
-
-  const now = new Date();
-  const isoLocal = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  document.getElementById('afterDateTime').value = isoLocal;
-
-  gpsActive = false;
-  gpsPaused = false;
-  document.getElementById('btnStartGps').disabled = false;
-  document.getElementById('btnPauseGps').disabled = true;
-  document.getElementById('btnPauseGps').textContent = 'Pause';
-  document.getElementById('btnStopApplyGps').disabled = true;
-  document.getElementById('gpsStatus').textContent = `Captured ${fmt2(finalKm)} km • Review & Save Trip`;
-
-  updateLiveFormHints();
-  showToast(`Filled ${fmt2(finalKm)} km!`);
-}
 
 function startChargingClock() {
   const startVolt = parseFloat(document.getElementById('restedChargeVolt').value);
@@ -1002,8 +567,9 @@ function renderAll() {
   document.getElementById('headerOdo').textContent = `${fmt2(state.odometer)} km`;
   document.getElementById('manualOdoInput').value = fmt2(state.odometer);
   document.getElementById('currentOdo').value = fmt2(state.odometer);
-  if (state.roadDistanceKm) {
-    document.getElementById('routeTargetKm').value = fmt2(state.roadDistanceKm);
+  const routeKmEl = document.getElementById('routeTargetKm');
+  if (routeKmEl && state.roadDistanceKm) {
+    routeKmEl.value = fmt2(state.roadDistanceKm);
   }
   updateLiveFormHints();
   updateChargeEstimatePreview();
@@ -1091,9 +657,6 @@ function switchToTab(tabId) {
   const targetPanel = document.getElementById(tabId);
   if (targetBtn) targetBtn.classList.add('active');
   if (targetPanel) targetPanel.classList.add('active');
-  if (tabId === 'tripTab' && mapInstance) {
-    setTimeout(() => mapInstance.invalidateSize(), 100);
-  }
 }
 
 window.deleteTrip = function (id) {
@@ -1107,7 +670,6 @@ document.addEventListener('DOMContentLoaded', () => {
   populateDropdowns();
   setDefaultDates();
   renderAll();
-  initLeafletMap();
 
   clockTickInterval = setInterval(() => {
     tickChargeClock();
@@ -1117,15 +679,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => switchToTab(btn.dataset.tab));
   });
-
-  // v2.0.53 beta click/touch safety delegation for tabs and buttons
-  document.addEventListener('click', (ev) => {
-    const tabBtn = ev.target.closest('.tab-btn[data-tab]');
-    if (tabBtn && tabBtn.dataset.tab) {
-      switchToTab(tabBtn.dataset.tab);
-    }
-  }, true);
-
 
   document.getElementById('btnJumpToCharge').addEventListener('click', () => {
     const ctx = getCurrentBatteryContext();
@@ -1137,37 +690,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     switchToTab('chargeTab');
   });
-
-  document.getElementById('btnMapLayerToggle').addEventListener('click', toggleMapLayer);
-  document.getElementById('btnFollowToggle').addEventListener('click', toggleFollowMode);
-  document.getElementById('btnCacheAreaTiles').addEventListener('click', cacheVisibleMapTiles);
-  document.getElementById('btnOpenGmapsRoute').addEventListener('click', openGoogleMapsRoutePicker);
-  document.getElementById('btnApplyGmapsRoute').addEventListener('click', loadRouteFromGoogleMapsInput);
-  document.getElementById('btnSaveOfflineRoute').addEventListener('click', saveCurrentRouteOffline);
-  document.getElementById('btnExportRouteGpx').addEventListener('click', exportRouteGpx);
-
-  document.getElementById('importRouteFile').addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    if (file) handleRouteFileImport(file);
   });
-
-  document.getElementById('btnLocateNow').addEventListener('click', () => {
-    if (!('geolocation' in navigator)) return showToast('GPS unavailable');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        state.lastPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-        saveState();
-        if (window.L && mapInstance) {
-          mapInstance.setView([pos.coords.latitude, pos.coords.longitude], 16);
-          if (userMarker) userMarker.setLatLng([pos.coords.latitude, pos.coords.longitude]);
-        }
-        showToast('Centered on your GPS location');
-      },
-      () => showToast('Could not read GPS location')
-    );
-  });
-
-  document.getElementById('routeSpeedMode').addEventListener('change', () => updateRouteAdvisor(true));
   ['routeTargetKm', 'routeStartVolt', 'routeAvgSpeed'].forEach((id) => {
     document.getElementById(id).addEventListener('input', () => updateRouteAdvisor(false));
     document.getElementById(id).addEventListener('change', () => updateRouteAdvisor(false));
@@ -1195,7 +718,8 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       wrap.classList.add('hidden');
       document.getElementById('customDistInput').value = fmt2(parseFloat(e.target.value));
-      document.getElementById('routeTargetKm').value = fmt2(parseFloat(e.target.value));
+      const routeKmEl = document.getElementById('routeTargetKm');
+      if (routeKmEl) routeKmEl.value = fmt2(parseFloat(e.target.value));
     }
     updateLiveFormHints();
   });
@@ -1208,7 +732,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const routeGear = document.getElementById('routeSpeedMode');
     if (routeGear && routeGear.value !== e.target.value) {
       routeGear.value = e.target.value;
-      updateRouteAdvisor(true);
+      if (document.getElementById('routeTargetKm')) updateRouteAdvisor(true);
     }
   });
 
@@ -1237,10 +761,6 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('tripNotes').value = '';
     updateLiveFormHints();
   });
-
-  document.getElementById('btnStartGps').addEventListener('click', startGpsTracking);
-  document.getElementById('btnPauseGps').addEventListener('click', pauseGpsTracking);
-  document.getElementById('btnStopApplyGps').addEventListener('click', finishAndFillGps);
 
   document.getElementById('tripForm').addEventListener('submit', (e) => {
     e.preventDefault();

@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>NWOW WSP Monitor v2.0.53 beta</title>
+  <title>NWOW WSP Monitor v2.0.53 alpha</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -19,7 +19,7 @@
       <div>
         <div class="badge-row">
           <span class="badge">NWOW WSP</span>
-          <span class="badge badge-muted">v2.0.53 beta • Speed &amp; Sag Aware</span>
+          <span class="badge badge-muted">v2.0.53 alpha • Speed &amp; Sag Aware</span>
         </div>
         <h1>E-Bike Telemetry &amp; Log</h1>
       </div>
@@ -51,127 +51,13 @@
     </section>
 
     <nav class="tab-bar" role="tablist">
-      <button class="tab-btn active" data-tab="tripTab">Log &amp; GPS</button>
+      <button class="tab-btn active" data-tab="tripTab">Log &amp; Distance</button>
       <button class="tab-btn" data-tab="batteryTab">SLA Health</button>
       <button class="tab-btn" data-tab="chargeTab">Charge Clock</button>
       <button class="tab-btn" data-tab="historyTab">History</button>
     </nav>
 
     <main id="tripTab" class="tab-panel active">
-      <section class="card gps-card">
-        <div class="card-header">
-          <div>
-            <h2>Live GPS &amp; Road Route Planner</h2>
-            <p id="gpsStatus" class="subtext">Ready • Tap Start Ride to track along designated road</p>
-          </div>
-          <span id="gpsSpeedBadge" class="speed-pill">0.00 km/h</span>
-        </div>
-
-        <div class="gps-metrics">
-          <div class="metric-box">
-            <span class="metric-label">GPS Distance</span>
-            <span id="gpsDistDisplay" class="metric-value">0.00 km</span>
-          </div>
-          <div class="metric-box">
-            <span class="metric-label">Duration</span>
-            <span id="gpsTimerDisplay" class="metric-value">00:00:00</span>
-          </div>
-          <div class="metric-box">
-            <span class="metric-label">Accuracy</span>
-            <span id="gpsAccDisplay" class="metric-value">-- m</span>
-          </div>
-        </div>
-
-        <div class="gps-actions">
-          <button type="button" id="btnStartGps" class="btn btn-primary">Start Ride</button>
-          <button type="button" id="btnPauseGps" class="btn btn-secondary" disabled>Pause</button>
-          <button type="button" id="btnStopApplyGps" class="btn btn-accent" disabled>Finish &amp; Fill</button>
-        </div>
-
-        <div class="map-planner-box">
-          <div class="map-header-row">
-            <div>
-              <h3>Designated Road Route &amp; Map</h3>
-              <p id="routeStatusText" class="subtext">Snap pins to roads, import Google Maps route, or save GPX/JSON</p>
-            </div>
-            <div class="map-btn-group">
-              <button type="button" id="btnMapLayerToggle" class="btn btn-secondary btn-sm">Layer: Road</button>
-              <button type="button" id="btnFollowToggle" class="btn btn-secondary btn-sm active-toggle">Follow: ON</button>
-            </div>
-          </div>
-
-          <div class="map-sub-actions">
-            <button type="button" id="btnLocateNow" class="btn btn-secondary btn-sm">Center Me</button>
-            <button type="button" id="btnCacheAreaTiles" class="btn btn-secondary btn-sm">Cache Tiles</button>
-            <button type="button" id="btnOpenGmapsRoute" class="btn btn-secondary btn-sm">Pick in GMaps</button>
-          </div>
-
-          <div id="realMapContainer" class="real-map-box leaflet-disabled-box"><div class="map-disabled-banner"><strong>Leaflet Map Disabled for Touch Safety (v2.0.53 beta)</strong><span>Use Google Maps link/coords, GPX/JSON import, or GPS pin controls below without map touch locks.</span></div></div>
-
-          <div class="gmaps-import-box">
-            <label for="gmapsRouteInput">Paste Google Maps Directions Link or Route Coordinates (Origin → Waypoints → Dest)</label>
-            <div class="split-input">
-              <input
-                type="text"
-                id="gmapsRouteInput"
-                placeholder="Paste Google Maps link or lat,lng;lat,lng"
-              />
-              <button type="button" id="btnApplyGmapsRoute" class="btn btn-secondary btn-sm">Load Route</button>
-            </div>
-            <div class="route-file-actions">
-              <button type="button" id="btnSaveOfflineRoute" class="btn btn-secondary btn-sm">Save Route Offline</button>
-              <button type="button" id="btnExportRouteGpx" class="btn btn-secondary btn-sm">Export GPX</button>
-              <label class="btn btn-secondary btn-sm file-label">
-                Import GPX/JSON
-                <input type="file" id="importRouteFile" accept=".gpx,.json" hidden />
-              </label>
-            </div>
-          </div>
-
-          <div class="form-grid map-controls-grid">
-            <div class="field">
-              <label for="routeTargetKm">Road Route Distance (km)</label>
-              <input type="number" id="routeTargetKm" step="0.01" min="0.01" value="1.10" />
-            </div>
-            <div class="field">
-              <label for="routeStartVolt">Starting Voltage (V)</label>
-              <input type="number" id="routeStartVolt" step="0.01" min="60.00" max="86.00" value="79.00" />
-            </div>
-            <div class="field">
-              <label for="routeAvgSpeed">Expected Cruise (km/h)</label>
-              <input type="number" id="routeAvgSpeed" step="0.01" min="1.00" max="60.00" value="41.50" />
-            </div>
-            <div class="field">
-              <label for="routeSpeedMode">NWOW WSP Speed Gear</label>
-              <select id="routeSpeedMode">
-                <option value="1">Speed 1 (Max 30–33 km/h)</option>
-                <option value="2" selected>Speed 2 (Max 41–42 km/h)</option>
-                <option value="3">Speed 3 (Max 50–55 km/h)</option>
-              </select>
-            </div>
-          </div>
-
-          <div id="routeAdvisorBox" class="advisor-panel">
-            <div class="est-row">
-              <span>NWOW WSP Gear Cap (w/ Sag):</span>
-              <strong id="advGearCap">Max 41–42 km/h • Sag-adj. ~41.5 km/h</strong>
-            </div>
-            <div class="est-row">
-              <span>Road Distance &amp; Est. Time:</span>
-              <strong id="advRideTime">1.10 km • 0.03 hrs (1.59 mins)</strong>
-            </div>
-            <div class="est-row">
-              <span>Estimated Voltage Drop:</span>
-              <strong id="advVoltDrop">0.00 V drop → Est. 0.00 V</strong>
-            </div>
-            <div class="est-row">
-              <span>Battery Reach &amp; Sag Verdict:</span>
-              <strong id="advReachVerdict" class="verdict-ok">Checking...</strong>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <form id="tripForm" class="card form-card">
         <div class="card-header">
           <h2>Trip Log Entry</h2>
@@ -212,7 +98,7 @@
             <div class="split-input">
               <select id="distDropdown"></select>
               <div id="customDistWrap" class="input-suffix">
-                <input type="number" id="customDistInput" step="0.01" min="0" placeholder="1.10" />
+                <input type="number" id="customDistInput" step="0.01" min="0" placeholder="0.00" />
                 <span>km</span>
               </div>
             </div>
@@ -243,7 +129,7 @@
 
           <div class="field full-span">
             <label for="tripNotes">Notes (Route, cargo, uphill, wind)</label>
-            <input type="text" id="tripNotes" placeholder="e.g., Designated road route, light load" />
+            <input type="text" id="tripNotes" placeholder="e.g., Flat road, light load" />
           </div>
         </div>
 
@@ -395,13 +281,13 @@
         </div>
 
         <div id="historyList" class="history-list">
-          <p class="empty-state">No trips logged yet. Record your first ride in the Log &amp; GPS tab.</p>
+          <p class="empty-state">No trips logged yet. Record your first ride in the Log &amp; Distance tab.</p>
         </div>
       </section>
     </main>
 
     <footer class="app-footer">
-      <span>NWOW WSP Monitor v2.0.53 beta • Offline &amp; Standalone PWA</span>
+      <span>NWOW WSP Monitor v2.0.53 alpha • Offline &amp; Standalone PWA</span>
     </footer>
   </div>
 

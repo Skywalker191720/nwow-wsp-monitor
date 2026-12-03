@@ -760,38 +760,13 @@ input:focus, select:focus {
 }
 
 
-/* v2.0.53 beta click & touch guarantee (based on v2.0.4) */
-html, body, .app-shell, .card, .tab-panel, .map-planner-box, .gmaps-import-box, .advisor-panel, form, section, nav, header, footer {
-  pointer-events: auto !important;
+html, body, .app-shell, .card, .tab-panel, form, section, nav, header, footer {
+  pointer-events: auto;
   touch-action: manipulation;
 }
 
 button, input, select, label, a, .btn, .tab-btn, .odo-pill, .text-btn {
-  pointer-events: auto !important;
+  pointer-events: auto;
   touch-action: manipulation;
-  position: relative;
-  z-index: 5;
   cursor: pointer;
-}
-
-.leaflet-disabled-box {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: auto !important;
-  min-height: 76px;
-  padding: 12px;
-  background: var(--surface-alt) !important;
-}
-
-.map-disabled-banner {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.78rem;
-  color: var(--muted);
-}
-
-.map-disabled-banner strong {
-  color: var(--primary);
 }
