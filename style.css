@@ -24,11 +24,11 @@ body {
   background: var(--bg);
   color: var(--text);
   min-height: 100vh;
-  padding-bottom: 24px;
+  padding-bottom: 28px;
 }
 
 .app-shell {
-  max-width: 540px;
+  max-width: 560px;
   margin: 0 auto;
   padding: 14px;
 }
@@ -38,7 +38,7 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 
 .badge-row {
@@ -50,7 +50,7 @@ body {
 .badge {
   background: rgba(56, 189, 248, 0.16);
   color: var(--primary);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
   padding: 3px 8px;
   border-radius: 999px;
@@ -62,7 +62,7 @@ body {
 }
 
 h1 {
-  font-size: 1.25rem;
+  font-size: 1.22rem;
   font-weight: 700;
 }
 
@@ -73,7 +73,7 @@ h2 {
 }
 
 .subtext {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--muted);
 }
 
@@ -83,25 +83,57 @@ h2 {
   border-radius: 12px;
   padding: 8px 12px;
   text-align: right;
-  min-width: 105px;
+  min-width: 112px;
+  cursor: pointer;
 }
 
 .odo-label {
   display: block;
-  font-size: 0.68rem;
+  font-size: 0.62rem;
   color: var(--muted);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
 }
 
 .odo-val {
-  font-size: 1rem;
+  font-size: 0.98rem;
   font-weight: 700;
   color: var(--accent);
 }
 
+.odo-editor-card {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.odo-edit-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.odo-inline-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.odo-edit-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.compact-suffix input {
+  width: 105px;
+  padding: 7px 30px 7px 9px;
+  font-size: 0.86rem;
+}
+
 .tab-bar {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -114,9 +146,9 @@ h2 {
   background: transparent;
   border: none;
   color: var(--muted);
-  padding: 9px 6px;
+  padding: 9px 4px;
   border-radius: 9px;
-  font-size: 0.85rem;
+  font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -182,7 +214,7 @@ h2 {
 }
 
 .metric-value {
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   font-weight: 700;
 }
 
@@ -192,6 +224,13 @@ h2 {
   gap: 8px;
 }
 
+.charge-actions-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
 .btn {
   border: none;
   border-radius: 10px;
@@ -199,7 +238,6 @@ h2 {
   font-size: 0.86rem;
   font-weight: 600;
   cursor: pointer;
-  transition: opacity 0.15s ease;
 }
 
 .btn:disabled {
@@ -328,7 +366,7 @@ input:focus, select:focus {
   color: var(--primary);
 }
 
-/* Battery & Charge Tab */
+/* Battery Tab */
 .soc-meter-wrap {
   margin: 14px 0;
 }
@@ -364,6 +402,21 @@ input:focus, select:focus {
   line-height: 1.4;
 }
 
+.info-callout {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 10px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.info-callout strong {
+  color: var(--text);
+}
+
 .stats-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -389,27 +442,81 @@ input:focus, select:focus {
   font-weight: 700;
 }
 
-.charge-controls {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin: 12px 0;
-}
-
-.charge-box {
+/* Charge Clock Tab */
+.estimate-panel {
   background: var(--surface-alt);
   border-radius: 10px;
   padding: 11px;
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.est-row {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 10px;
-  font-size: 0.85rem;
+  gap: 8px;
+}
+
+.clock-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 12px;
+  margin-top: 12px;
+  text-align: center;
+}
+
+.phase-badge {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin-bottom: 6px;
+}
+
+.phase-idle {
+  background: rgba(148, 163, 184, 0.2);
+  color: var(--muted);
+}
+
+.phase-charging {
+  background: rgba(56, 189, 248, 0.2);
+  color: var(--primary);
+}
+
+.phase-alarm {
+  background: rgba(245, 158, 11, 0.24);
+  color: var(--warn);
+}
+
+.phase-overcharge {
+  background: rgba(239, 68, 68, 0.25);
+  color: #fca5a5;
+}
+
+.clock-time {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  margin: 4px 0;
+}
+
+.small-note {
+  margin-top: 11px;
+  font-size: 0.73rem;
+  color: var(--muted);
+  line-height: 1.4;
 }
 
 /* History Tab */
 .export-btns {
   display: flex;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 .file-label {

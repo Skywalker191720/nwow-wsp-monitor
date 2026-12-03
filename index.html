@@ -4,11 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>NWOW WSP Monitor</title>
+  <title>NWOW WSP Monitor v2.0</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -18,20 +20,35 @@
       <div>
         <div class="badge-row">
           <span class="badge">NWOW WSP</span>
-          <span class="badge badge-muted">1500W • 72V 32Ah SLA</span>
+          <span class="badge badge-muted">v2.0.0 • 72V 32Ah SLA</span>
         </div>
         <h1>E-Bike Telemetry &amp; Log</h1>
       </div>
-      <div class="odo-pill" title="Current Total Odometer">
-        <span class="odo-label">ODO</span>
-        <span id="headerOdo" class="odo-val">0.0 km</span>
+      <div class="odo-pill" title="Tap to edit total odometer directly">
+        <span class="odo-label">ODO (TAP TO EDIT)</span>
+        <span id="headerOdo" class="odo-val">400.0 km</span>
       </div>
     </header>
 
-    <!-- Navigation Tabs -->
+    <!-- Direct Editable Odometer Bar (Always Accessible) -->
+    <section class="card odo-editor-card">
+      <div class="odo-edit-row">
+        <label for="manualOdoInput" class="odo-inline-label">Total Odometer</label>
+        <div class="odo-edit-controls">
+          <div class="input-suffix compact-suffix">
+            <input type="number" id="manualOdoInput" step="0.1" min="0" placeholder="400.0" />
+            <span>km</span>
+          </div>
+          <button type="button" id="btnSaveManualOdo" class="btn btn-secondary btn-sm">Update Odo</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 Navigation Tabs -->
     <nav class="tab-bar" role="tablist">
       <button class="tab-btn active" data-tab="tripTab">Log &amp; GPS</button>
-      <button class="tab-btn" data-tab="batteryTab">SLA &amp; Charge</button>
+      <button class="tab-btn" data-tab="batteryTab">SLA Health</button>
+      <button class="tab-btn" data-tab="chargeTab">Charge Clock</button>
       <button class="tab-btn" data-tab="historyTab">History</button>
     </nav>
 
@@ -42,7 +59,7 @@
         <div class="card-header">
           <div>
             <h2>Live GPS Trip Tracker</h2>
-            <p id="gpsStatus" class="subtext">Ready • Tap Start Ride to auto-measure km</p>
+            <p id="gpsStatus" class="subtext">Ready • Tap Start Ride to measure exact km</p>
           </div>
           <span id="gpsSpeedBadge" class="speed-pill">0.0 km/h</span>
         </div>
@@ -83,11 +100,11 @@
             <input type="date" id="tripDate" required />
           </div>
 
-          <!-- Current Odometer -->
+          <!-- Current Odometer (Editable per entry too) -->
           <div class="field">
             <label for="currentOdo">Current Odometer</label>
             <div class="input-suffix">
-              <input type="number" id="currentOdo" step="0.1" min="0" placeholder="400" required />
+              <input type="number" id="currentOdo" step="0.1" min="0" placeholder="400.0" required />
               <span>km</span>
             </div>
           </div>
@@ -109,13 +126,13 @@
             </select>
           </div>
 
-          <!-- Distance Travelled Dropdown + Custom Option -->
+          <!-- Distance Travelled Dropdown + Exact Decimal Input -->
           <div class="field full-span">
-            <label for="distDropdown">Distance Travelled</label>
+            <label for="distDropdown">Distance Travelled (Includes 1.1km &amp; Exact Decimal)</label>
             <div class="split-input">
               <select id="distDropdown"></select>
               <div id="customDistWrap" class="input-suffix hidden">
-                <input type="number" id="customDistInput" step="0.1" min="0" placeholder="4.6" />
+                <input type="number" id="customDistInput" step="0.01" min="0" placeholder="1.1" />
                 <span>km</span>
               </div>
             </div>
@@ -129,12 +146,12 @@
             <small id="afterSocHint" class="hint-text">SLA Est: --%</small>
           </div>
 
-          <!-- Voltage State (Resting vs Load/Immediately After) -->
+          <!-- Voltage State (Resting vs Not Resting) -->
           <div class="field">
             <label for="voltState">After Voltage State</label>
             <select id="voltState" required>
-              <option value="Immediately After Use (Load Sag)">Not Resting (Immediate)</option>
-              <option value="Resting (15–30 mins settled)" selected>Resting (Settled)</option>
+              <option value="Not Resting (Immediately After Use)">Not Resting (Immediate)</option>
+              <option value="Resting (Settled)" selected>Resting (Settled)</option>
             </select>
           </div>
 
@@ -150,7 +167,7 @@
           <!-- Optional Trip Notes -->
           <div class="field full-span">
             <label for="tripNotes">Notes (Route, cargo, uphill, wind)</label>
-            <input type="text" id="tripNotes" placeholder="e.g., Calamba commute, slight uphill" />
+            <input type="text" id="tripNotes" placeholder="e.g., 1.1km loop, light load" />
           </div>
         </div>
 
@@ -158,11 +175,11 @@
       </form>
     </main>
 
-    <!-- TAB 2: SLA BATTERY & CHARGER MONITOR -->
+    <!-- TAB 2: SLA BATTERY HEALTH -->
     <main id="batteryTab" class="tab-panel">
       <section class="card">
         <h2>72V 32Ah Lead-Acid (SLA) Health</h2>
-        <p class="subtext">Calibrated for NWOW WSP (80.0V Full • 72.0V ~50% SLA • 63.0V Cutoff)</p>
+        <p class="subtext">1500W Motor • 80.0V Full Charge • 72.0V ~50% SLA • 63.0V Cutoff</p>
 
         <div class="soc-meter-wrap">
           <div class="soc-header">
@@ -173,6 +190,13 @@
             <div id="socBarFill" class="progress-fill" style="width: 0%"></div>
           </div>
           <p id="slaAdviceText" class="advice-box">Log a trip or check voltage to see SLA battery guidance.</p>
+        </div>
+
+        <div class="info-callout">
+          <strong>Rested vs. Unrested Voltage Guide:</strong>
+          <p>
+            <strong>Unrested Voltage</strong> right after charging often reads <strong>80V+ (e.g., 80.5V–83V)</strong> due to surface charge, or sags lower right after riding. <strong>Rested Voltage</strong> is measured after resting so the pack settles closer to true state of charge.
+          </p>
         </div>
 
         <div class="stats-grid">
@@ -194,52 +218,74 @@
           </div>
         </div>
       </section>
+    </main>
 
-      <!-- 5A Charger Timer (6-8 Hours) -->
+    <!-- TAB 3: CHARGE CLOCK & OVERCHARGE ALARM -->
+    <main id="chargeTab" class="tab-panel">
       <section class="card">
-        <h2>72V 5A LED Charger Tracker</h2>
-        <p class="subtext">Standard 6–8 hour charge window • Avoid overcharging SLA cells</p>
+        <div class="card-header">
+          <div>
+            <h2>72V 5A Charging Clock &amp; Alarm</h2>
+            <p class="subtext">Estimated full charge time from Rested Voltage + 15-min excess warning</p>
+          </div>
+          <button type="button" id="btnEnableNotif" class="btn btn-secondary btn-sm">Enable Alerts</button>
+        </div>
 
-        <div class="charge-controls">
+        <div class="form-grid">
           <div class="field">
-            <label for="chargeStartVolt">Starting Voltage</label>
-            <select id="chargeStartVolt"></select>
+            <label for="restedChargeVolt">Current Rested Voltage</label>
+            <select id="restedChargeVolt"></select>
           </div>
           <div class="field">
-            <label for="chargeTargetHours">Target Duration</label>
-            <select id="chargeTargetHours">
-              <option value="6">6 Hours (Top-up)</option>
-              <option value="7" selected>7 Hours (Standard)</option>
-              <option value="8">8 Hours (Full Deep)</option>
+            <label for="excessGraceMins">Excess Window After Timer</label>
+            <select id="excessGraceMins">
+              <option value="15" selected>15 mins excess (Recommended)</option>
+              <option value="20">20 mins excess</option>
+              <option value="30">30 mins excess</option>
             </select>
           </div>
         </div>
 
-        <div id="chargeStatusBox" class="charge-box">
-          <div>
-            <span class="metric-label">Charger Status</span>
-            <strong id="chargeStateText">Idle (Not Charging)</strong>
+        <div class="estimate-panel">
+          <div class="est-row">
+            <span>Est. Time to Full Charge (80V):</span>
+            <strong id="estChargeDuration">-- hrs</strong>
           </div>
-          <div>
-            <span class="metric-label">Est. Completion</span>
-            <strong id="chargeEndTimeText">--:--</strong>
+          <div class="est-row">
+            <span>Unrested / Charger Peak Reference:</span>
+            <strong id="unrestedRefText">80.5V–83.5V+ (Unrested) vs ~80.0V (Rested Full)</strong>
+          </div>
+          <div class="est-row">
+            <span>Overcharge Warning Trigger:</span>
+            <strong id="overchargeTriggerText">+15 mins after timer ends</strong>
           </div>
         </div>
 
-        <div class="gps-actions">
-          <button type="button" id="btnStartCharge" class="btn btn-primary">Start 5A Charge</button>
-          <button type="button" id="btnStopCharge" class="btn btn-secondary" disabled>Complete (80V)</button>
+        <!-- Active Clock Display -->
+        <div id="clockDisplayBox" class="clock-box">
+          <span id="clockPhaseBadge" class="phase-badge phase-idle">STANDBY</span>
+          <div id="clockCountdown" class="clock-time">00:00:00</div>
+          <p id="clockDetailText" class="subtext">Enter rested voltage and tap Start Charging clock.</p>
         </div>
+
+        <div class="charge-actions-grid">
+          <button type="button" id="btnStartChargeClock" class="btn btn-primary">Start Charging clock</button>
+          <button type="button" id="btnStopChargeClock" class="btn btn-secondary" disabled>Stop / Unplugged</button>
+        </div>
+
+        <p class="small-note">
+          <strong>Background Note:</strong> Keep the app/browser active or allow notifications so audio alarms and <em>Overcharge warning</em> alerts fire reliably; mobile OSes may throttle killed background tabs.
+        </p>
       </section>
     </main>
 
-    <!-- TAB 3: HISTORY & BACKUP -->
+    <!-- TAB 4: HISTORY & BACKUP -->
     <main id="historyTab" class="tab-panel">
       <section class="card">
         <div class="card-header">
           <div>
             <h2>Trip History &amp; Backup</h2>
-            <p class="subtext">Stored offline on your device • Export JSON/CSV anytime</p>
+            <p class="subtext">Saved locally • Export CSV or JSON backup before patches</p>
           </div>
           <div class="export-btns">
             <button type="button" id="btnExportCsv" class="btn btn-secondary btn-sm">CSV</button>
@@ -258,7 +304,7 @@
     </main>
 
     <footer class="app-footer">
-      <span>NWOW WSP Monitor v1.0.0 • Offline-Ready PWA</span>
+      <span>NWOW WSP Monitor v2.0.0 • Offline &amp; Installable PWA</span>
     </footer>
   </div>
 
