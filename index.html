@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>NWOW WSP Monitor v2.0.52</title>
+  <title>NWOW WSP Monitor v2.0.53 beta</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -19,7 +19,7 @@
       <div>
         <div class="badge-row">
           <span class="badge">NWOW WSP</span>
-          <span class="badge badge-muted">v2.0.52 • Leaflet Removed • Touch-Safe</span>
+          <span class="badge badge-muted">v2.0.53 beta • Speed &amp; Sag Aware</span>
         </div>
         <h1>E-Bike Telemetry &amp; Log</h1>
       </div>
@@ -51,10 +51,10 @@
     </section>
 
     <nav class="tab-bar" role="tablist">
-      <button type="button" class="tab-btn active" data-tab="tripTab">Log &amp; GPS</button>
-      <button type="button" class="tab-btn" data-tab="batteryTab">SLA Health</button>
-      <button type="button" class="tab-btn" data-tab="chargeTab">Charge Clock</button>
-      <button type="button" class="tab-btn" data-tab="historyTab">History</button>
+      <button class="tab-btn active" data-tab="tripTab">Log &amp; GPS</button>
+      <button class="tab-btn" data-tab="batteryTab">SLA Health</button>
+      <button class="tab-btn" data-tab="chargeTab">Charge Clock</button>
+      <button class="tab-btn" data-tab="historyTab">History</button>
     </nav>
 
     <main id="tripTab" class="tab-panel active">
@@ -62,7 +62,7 @@
         <div class="card-header">
           <div>
             <h2>Live GPS &amp; Road Route Planner</h2>
-            <p id="gpsStatus" class="subtext">Ready • Tap Start Ride for GPS distance or use route tools below</p>
+            <p id="gpsStatus" class="subtext">Ready • Tap Start Ride to track along designated road</p>
           </div>
           <span id="gpsSpeedBadge" class="speed-pill">0.00 km/h</span>
         </div>
@@ -91,21 +91,22 @@
         <div class="map-planner-box">
           <div class="map-header-row">
             <div>
-              <h3>Designated Road Route &amp; Waypoints (Leaflet-Free)</h3>
-              <p id="routeStatusText" class="subtext">Leaflet removed for touch safety • Enter coords, paste GMaps link, or import GPX/JSON</p>
+              <h3>Designated Road Route &amp; Map</h3>
+              <p id="routeStatusText" class="subtext">Snap pins to roads, import Google Maps route, or save GPX/JSON</p>
             </div>
-            <button type="button" id="btnLocateNow" class="btn btn-secondary btn-sm">Get GPS Pin</button>
+            <div class="map-btn-group">
+              <button type="button" id="btnMapLayerToggle" class="btn btn-secondary btn-sm">Layer: Road</button>
+              <button type="button" id="btnFollowToggle" class="btn btn-secondary btn-sm active-toggle">Follow: ON</button>
+            </div>
           </div>
 
-          <div class="route-summary-card" id="routeSummaryCard">
-            <div class="route-summary-top">
-              <strong id="routeCoordsSummary">Active GPS / Pin: 14.2118, 121.1653 • Waypoints: 0</strong>
-              <button type="button" id="btnClearRoutePoints" class="text-btn">Clear Pins</button>
-            </div>
-            <p id="routeFallbackNotice" class="subtext">
-              No embedded Leaflet map or external tile layer is mounted here, preventing map touch traps and freezes.
-            </p>
+          <div class="map-sub-actions">
+            <button type="button" id="btnLocateNow" class="btn btn-secondary btn-sm">Center Me</button>
+            <button type="button" id="btnCacheAreaTiles" class="btn btn-secondary btn-sm">Cache Tiles</button>
+            <button type="button" id="btnOpenGmapsRoute" class="btn btn-secondary btn-sm">Pick in GMaps</button>
           </div>
+
+          <div id="realMapContainer" class="real-map-box leaflet-disabled-box"><div class="map-disabled-banner"><strong>Leaflet Map Disabled for Touch Safety (v2.0.53 beta)</strong><span>Use Google Maps link/coords, GPX/JSON import, or GPS pin controls below without map touch locks.</span></div></div>
 
           <div class="gmaps-import-box">
             <label for="gmapsRouteInput">Paste Google Maps Directions Link or Route Coordinates (Origin → Waypoints → Dest)</label>
@@ -117,12 +118,9 @@
               />
               <button type="button" id="btnApplyGmapsRoute" class="btn btn-secondary btn-sm">Load Route</button>
             </div>
-            <div class="map-sub-actions">
-              <button type="button" id="btnOpenGmapsRoute" class="btn btn-secondary btn-sm">Open GMaps</button>
-              <button type="button" id="btnSaveOfflineRoute" class="btn btn-secondary btn-sm">Save Route</button>
-              <button type="button" id="btnExportRouteGpx" class="btn btn-secondary btn-sm">Export GPX</button>
-            </div>
             <div class="route-file-actions">
+              <button type="button" id="btnSaveOfflineRoute" class="btn btn-secondary btn-sm">Save Route Offline</button>
+              <button type="button" id="btnExportRouteGpx" class="btn btn-secondary btn-sm">Export GPX</button>
               <label class="btn btn-secondary btn-sm file-label">
                 Import GPX/JSON
                 <input type="file" id="importRouteFile" accept=".gpx,.json" hidden />
@@ -403,7 +401,7 @@
     </main>
 
     <footer class="app-footer">
-      <span>NWOW WSP Monitor v2.0.52 • Leaflet-Free Touch-Safe Build</span>
+      <span>NWOW WSP Monitor v2.0.53 beta • Offline &amp; Standalone PWA</span>
     </footer>
   </div>
 
