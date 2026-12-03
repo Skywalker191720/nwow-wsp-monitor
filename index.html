@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>NWOW WSP Monitor</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <div>
+        <div class="badge-row">
+          <span class="badge">NWOW WSP</span>
+          <span class="badge badge-muted">1500W • 72V 32Ah SLA</span>
+        </div>
+        <h1>E-Bike Telemetry &amp; Log</h1>
+      </div>
+      <div class="odo-pill" title="Current Total Odometer">
+        <span class="odo-label">ODO</span>
+        <span id="headerOdo" class="odo-val">0.0 km</span>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="tab-bar" role="tablist">
+      <button class="tab-btn active" data-tab="tripTab">Log &amp; GPS</button>
+      <button class="tab-btn" data-tab="batteryTab">SLA &amp; Charge</button>
+      <button class="tab-btn" data-tab="historyTab">History</button>
+    </nav>
+
+    <!-- TAB 1: LOG & GPS -->
+    <main id="tripTab" class="tab-panel active">
+      <!-- Live GPS Tracker Card -->
+      <section class="card gps-card">
+        <div class="card-header">
+          <div>
+            <h2>Live GPS Trip Tracker</h2>
+            <p id="gpsStatus" class="subtext">Ready • Tap Start Ride to auto-measure km</p>
+          </div>
+          <span id="gpsSpeedBadge" class="speed-pill">0.0 km/h</span>
+        </div>
+
+        <div class="gps-metrics">
+          <div class="metric-box">
+            <span class="metric-label">GPS Distance</span>
+            <span id="gpsDistDisplay" class="metric-value">0.00 km</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Duration</span>
+            <span id="gpsTimerDisplay" class="metric-value">00:00:00</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Accuracy</span>
+            <span id="gpsAccDisplay" class="metric-value">-- m</span>
+          </div>
+        </div>
+
+        <div class="gps-actions">
+          <button type="button" id="btnStartGps" class="btn btn-primary">Start Ride</button>
+          <button type="button" id="btnPauseGps" class="btn btn-secondary" disabled>Pause</button>
+          <button type="button" id="btnStopApplyGps" class="btn btn-accent" disabled>Finish &amp; Fill</button>
+        </div>
+      </section>
+
+      <!-- Trip Entry Form -->
+      <form id="tripForm" class="card form-card">
+        <div class="card-header">
+          <h2>Trip Log Entry</h2>
+          <button type="button" id="btnResetForm" class="text-btn">Reset</button>
+        </div>
+
+        <div class="form-grid">
+          <!-- Date (Start) -->
+          <div class="field">
+            <label for="tripDate">Date (Start)</label>
+            <input type="date" id="tripDate" required />
+          </div>
+
+          <!-- Current Odometer -->
+          <div class="field">
+            <label for="currentOdo">Current Odometer</label>
+            <div class="input-suffix">
+              <input type="number" id="currentOdo" step="0.1" min="0" placeholder="400" required />
+              <span>km</span>
+            </div>
+          </div>
+
+          <!-- Before Use Voltage -->
+          <div class="field">
+            <label for="beforeVolt">Before Use Voltage</label>
+            <select id="beforeVolt" required></select>
+            <small id="beforeSocHint" class="hint-text">SLA Est: --%</small>
+          </div>
+
+          <!-- Speed Mode Used -->
+          <div class="field">
+            <label for="speedMode">Speed Mode Used</label>
+            <select id="speedMode" required>
+              <option value="1">Speed 1 (Eco / Low)</option>
+              <option value="2" selected>Speed 2 (Normal / Mid)</option>
+              <option value="3">Speed 3 (Sport / High)</option>
+            </select>
+          </div>
+
+          <!-- Distance Travelled Dropdown + Custom Option -->
+          <div class="field full-span">
+            <label for="distDropdown">Distance Travelled</label>
+            <div class="split-input">
+              <select id="distDropdown"></select>
+              <div id="customDistWrap" class="input-suffix hidden">
+                <input type="number" id="customDistInput" step="0.1" min="0" placeholder="4.6" />
+                <span>km</span>
+              </div>
+            </div>
+            <small id="newOdoPreview" class="hint-text">Updated Odometer after trip: -- km</small>
+          </div>
+
+          <!-- After Use Voltage -->
+          <div class="field">
+            <label for="afterVolt">After Use Voltage</label>
+            <select id="afterVolt" required></select>
+            <small id="afterSocHint" class="hint-text">SLA Est: --%</small>
+          </div>
+
+          <!-- Voltage State (Resting vs Load/Immediately After) -->
+          <div class="field">
+            <label for="voltState">After Voltage State</label>
+            <select id="voltState" required>
+              <option value="Immediately After Use (Load Sag)">Not Resting (Immediate)</option>
+              <option value="Resting (15–30 mins settled)" selected>Resting (Settled)</option>
+            </select>
+          </div>
+
+          <!-- Date and Time After Use -->
+          <div class="field full-span">
+            <label for="afterDateTime">Date &amp; Time After Use</label>
+            <div class="split-input">
+              <input type="datetime-local" id="afterDateTime" required />
+              <button type="button" id="btnNowAfter" class="btn btn-secondary btn-sm">Now</button>
+            </div>
+          </div>
+
+          <!-- Optional Trip Notes -->
+          <div class="field full-span">
+            <label for="tripNotes">Notes (Route, cargo, uphill, wind)</label>
+            <input type="text" id="tripNotes" placeholder="e.g., Calamba commute, slight uphill" />
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Save Trip &amp; Update Odometer</button>
+      </form>
+    </main>
+
+    <!-- TAB 2: SLA BATTERY & CHARGER MONITOR -->
+    <main id="batteryTab" class="tab-panel">
+      <section class="card">
+        <h2>72V 32Ah Lead-Acid (SLA) Health</h2>
+        <p class="subtext">Calibrated for NWOW WSP (80.0V Full • 72.0V ~50% SLA • 63.0V Cutoff)</p>
+
+        <div class="soc-meter-wrap">
+          <div class="soc-header">
+            <span id="latestVoltLabel">Latest Reading: -- V</span>
+            <span id="latestSocLabel">--%</span>
+          </div>
+          <div class="progress-track">
+            <div id="socBarFill" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <p id="slaAdviceText" class="advice-box">Log a trip or check voltage to see SLA battery guidance.</p>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">Avg Efficiency</span>
+            <span id="statEfficiency" class="stat-val">-- V/km</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Est. Range Left</span>
+            <span id="statEstRange" class="stat-val">-- km</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Total Logged</span>
+            <span id="statTotalKm" class="stat-val">0.0 km</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Maintenance Alert</span>
+            <span id="statMaint" class="stat-val">OK</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5A Charger Timer (6-8 Hours) -->
+      <section class="card">
+        <h2>72V 5A LED Charger Tracker</h2>
+        <p class="subtext">Standard 6–8 hour charge window • Avoid overcharging SLA cells</p>
+
+        <div class="charge-controls">
+          <div class="field">
+            <label for="chargeStartVolt">Starting Voltage</label>
+            <select id="chargeStartVolt"></select>
+          </div>
+          <div class="field">
+            <label for="chargeTargetHours">Target Duration</label>
+            <select id="chargeTargetHours">
+              <option value="6">6 Hours (Top-up)</option>
+              <option value="7" selected>7 Hours (Standard)</option>
+              <option value="8">8 Hours (Full Deep)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="chargeStatusBox" class="charge-box">
+          <div>
+            <span class="metric-label">Charger Status</span>
+            <strong id="chargeStateText">Idle (Not Charging)</strong>
+          </div>
+          <div>
+            <span class="metric-label">Est. Completion</span>
+            <strong id="chargeEndTimeText">--:--</strong>
+          </div>
+        </div>
+
+        <div class="gps-actions">
+          <button type="button" id="btnStartCharge" class="btn btn-primary">Start 5A Charge</button>
+          <button type="button" id="btnStopCharge" class="btn btn-secondary" disabled>Complete (80V)</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- TAB 3: HISTORY & BACKUP -->
+    <main id="historyTab" class="tab-panel">
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2>Trip History &amp; Backup</h2>
+            <p class="subtext">Stored offline on your device • Export JSON/CSV anytime</p>
+          </div>
+          <div class="export-btns">
+            <button type="button" id="btnExportCsv" class="btn btn-secondary btn-sm">CSV</button>
+            <button type="button" id="btnExportJson" class="btn btn-secondary btn-sm">Backup</button>
+            <label class="btn btn-secondary btn-sm file-label">
+              Restore
+              <input type="file" id="importJsonInput" accept=".json" hidden />
+            </label>
+          </div>
+        </div>
+
+        <div id="historyList" class="history-list">
+          <p class="empty-state">No trips logged yet. Record your first ride in the Log &amp; GPS tab.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>NWOW WSP Monitor v1.0.0 • Offline-Ready PWA</span>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>
