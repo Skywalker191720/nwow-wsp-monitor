@@ -242,18 +242,51 @@ h3 {
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
+  flex-wrap: wrap;
 }
 
-.offline-map-canvas {
+.map-btn-group {
+  display: flex;
+  gap: 6px;
+}
+
+.map-sub-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.active-toggle {
+  border-color: var(--accent) !important;
+  color: var(--accent) !important;
+}
+
+.real-map-box {
   width: 100%;
-  height: 200px;
-  background: #0d172a;
+  height: 235px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  display: block;
+  overflow: hidden;
   margin-bottom: 10px;
-  touch-action: manipulation;
-  cursor: crosshair;
+  background: #0d172a;
+}
+
+.gmaps-import-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.route-file-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
 }
 
 .map-controls-grid {
@@ -329,7 +362,7 @@ h3 {
 
 .btn-sm {
   padding: 8px 10px;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
 }
 
 .btn-block {
@@ -425,7 +458,6 @@ input:focus, select:focus {
   color: var(--primary);
 }
 
-/* Battery Tab */
 .soc-meter-wrap {
   margin: 14px 0;
 }
@@ -501,7 +533,6 @@ input:focus, select:focus {
   font-weight: 700;
 }
 
-/* Charge Clock Tab */
 .estimate-panel {
   background: var(--surface-alt);
   border-radius: 10px;
@@ -571,7 +602,6 @@ input:focus, select:focus {
   line-height: 1.4;
 }
 
-/* History Tab */
 .export-btns {
   display: flex;
   gap: 6px;
@@ -657,4 +687,74 @@ input:focus, select:focus {
   font-size: 0.84rem;
   z-index: 999;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.reminder-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+}
+
+.reminder-ok {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.reminder-warn {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.reminder-urgent {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
+.reminder-content strong {
+  display: block;
+  font-size: 0.82rem;
+  margin-bottom: 2px;
+}
+
+.reminder-msg {
+  font-size: 0.76rem;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.sag-matrix-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 12px;
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.78rem;
+}
+
+.sag-matrix-box h3 {
+  margin-bottom: 2px;
+}
+
+.sag-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.charge-reminder-card {
+  margin-bottom: 12px;
+}
+
+.charge-reminder-card strong {
+  display: block;
+  margin-bottom: 3px;
 }

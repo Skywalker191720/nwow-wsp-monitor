@@ -1,7 +1,7 @@
 {
   "name": "NWOW WSP E-Bike Monitor",
   "short_name": "NWOW WSP",
-  "description": "E-bike telemetry, offline map GPS distance & reach planner, SLA battery monitor, and 8.50h charging alarm clock for NWOW WSP (v2.0.1).",
+  "description": "Standalone offline e-bike telemetry PWA with NWOW WSP speed caps, voltage sag estimates, charge reminders, road-snapped routes, and 8.50h charging alarm clock (v2.0.4).",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

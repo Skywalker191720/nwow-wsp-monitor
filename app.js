@@ -1,31 +1,50 @@
-// NWOW WSP E-Bike Telemetry, GPS & SLA Charging Monitor (v2.0.1)
-// Specs: 1500W Motor | 72V 32Ah Lead-Acid (SLA) | 80.00V Full Charge | 72.00V ~50% SLA | 8.50h (8½h) from 72V to 80V+
-
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.0.4';
+const STORAGE_KEY_V2_0_4 = 'nwow_wsp_monitor_v2_0_4';
+const STORAGE_KEY_V2_0_3 = 'nwow_wsp_monitor_v2_0_3';
+const STORAGE_KEY_V2_0_2 = 'nwow_wsp_monitor_v2_0_2';
 const STORAGE_KEY_V2_0_1 = 'nwow_wsp_monitor_v2_0_1';
 const STORAGE_KEY_V2 = 'nwow_wsp_monitor_v2';
 const STORAGE_KEY_V1 = 'nwow_wsp_monitor_v1';
+const TILE_CACHE_NAME = 'nwow-wsp-map-tiles-v1';
+
+const GEAR_SPEED_SPECS = {
+  '1': { label: 'Speed 1', rangeText: '30–33 km/h', minCap: 30.0, maxCap: 33.0, defaultCruise: 31.5, sagLoadFactor: 0.85 },
+  '2': { label: 'Speed 2', rangeText: '41–42 km/h', minCap: 41.0, maxCap: 42.0, defaultCruise: 41.5, sagLoadFactor: 1.05 },
+  '3': { label: 'Speed 3', rangeText: '50–55 km/h', minCap: 50.0, maxCap: 55.0, defaultCruise: 52.5, sagLoadFactor: 1.32 }
+};
 
 const defaultState = {
   version: APP_VERSION,
   odometer: 400.00,
   trips: [],
   chargeClock: null,
-  mapPin: { xRatio: 0.72, yRatio: 0.34, lat: null, lon: null }
+  followGps: true,
+  mapLayer: 'road',
+  lastPos: { lat: 14.2118, lon: 121.1653 },
+  routeWaypoints: [],
+  roadGeometry: [],
+  roadDistanceKm: 1.10,
+  savedRoutes: [],
+  lastChargeReminderLevel: 'none'
 };
 
 let state = loadAndMigrateState();
 
-// GPS State
-let gpsWatchId = null;
+let mapInstance = null;
+let roadLayer = null;
+let satelliteLayer = null;
+let userMarker = null;
+let waypointMarkers = [];
+let roadPolyline = null;
+let trackPolyline = null;
+let trackLatLngs = [];
+let backgroundWatchId = null;
 let gpsTimerInterval = null;
 let gpsActive = false;
 let gpsPaused = false;
 let gpsDistanceKm = 0;
 let gpsElapsedSec = 0;
 let lastCoords = null;
-let currentCoords = null;
-let trackPoints = [];
 let clockTickInterval = null;
 
 function fmt2(num, decimals = 2) {
@@ -34,43 +53,34 @@ function fmt2(num, decimals = 2) {
   return n.toFixed(decimals);
 }
 
-// --- Storage & Migration (v1 / v2 -> v2.0.1) ---
 function loadAndMigrateState() {
   try {
-    const v201Raw = localStorage.getItem(STORAGE_KEY_V2_0_1);
-    if (v201Raw) {
-      const parsed = JSON.parse(v201Raw);
-      return {
-        ...defaultState,
-        ...parsed,
-        odometer: typeof parsed.odometer === 'number' ? parseFloat(parsed.odometer.toFixed(2)) : 400.00,
-        version: APP_VERSION
-      };
-    }
-    const v2Raw = localStorage.getItem(STORAGE_KEY_V2);
-    if (v2Raw) {
-      const v2 = JSON.parse(v2Raw);
-      const migrated = {
-        ...defaultState,
-        odometer: typeof v2.odometer === 'number' ? parseFloat(v2.odometer.toFixed(2)) : 400.00,
-        trips: Array.isArray(v2.trips) ? v2.trips : [],
-        chargeClock: v2.chargeClock || null,
-        version: APP_VERSION
-      };
-      localStorage.setItem(STORAGE_KEY_V2_0_1, JSON.stringify(migrated));
-      return migrated;
-    }
-    const v1Raw = localStorage.getItem(STORAGE_KEY_V1);
-    if (v1Raw) {
-      const v1 = JSON.parse(v1Raw);
-      const migrated = {
-        ...defaultState,
-        odometer: typeof v1.odometer === 'number' ? parseFloat(v1.odometer.toFixed(2)) : 400.00,
-        trips: Array.isArray(v1.trips) ? v1.trips : [],
-        version: APP_VERSION
-      };
-      localStorage.setItem(STORAGE_KEY_V2_0_1, JSON.stringify(migrated));
-      return migrated;
+    for (const key of [
+      STORAGE_KEY_V2_0_4,
+      STORAGE_KEY_V2_0_3,
+      STORAGE_KEY_V2_0_2,
+      STORAGE_KEY_V2_0_1,
+      STORAGE_KEY_V2,
+      STORAGE_KEY_V1
+    ]) {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const migrated = {
+          ...defaultState,
+          ...parsed,
+          odometer: typeof parsed.odometer === 'number' ? parseFloat(parsed.odometer.toFixed(2)) : 400.00,
+          trips: Array.isArray(parsed.trips) ? parsed.trips : [],
+          routeWaypoints: Array.isArray(parsed.routeWaypoints) ? parsed.routeWaypoints : [],
+          roadGeometry: Array.isArray(parsed.roadGeometry) ? parsed.roadGeometry : [],
+          roadDistanceKm: typeof parsed.roadDistanceKm === 'number' ? parsed.roadDistanceKm : 1.10,
+          savedRoutes: Array.isArray(parsed.savedRoutes) ? parsed.savedRoutes : [],
+          lastChargeReminderLevel: parsed.lastChargeReminderLevel || 'none',
+          version: APP_VERSION
+        };
+        localStorage.setItem(STORAGE_KEY_V2_0_4, JSON.stringify(migrated));
+        return migrated;
+      }
     }
   } catch (e) {
     console.warn('State load warning:', e);
@@ -79,7 +89,7 @@ function loadAndMigrateState() {
 }
 
 function saveState() {
-  localStorage.setItem(STORAGE_KEY_V2_0_1, JSON.stringify(state));
+  localStorage.setItem(STORAGE_KEY_V2_0_4, JSON.stringify(state));
 }
 
 function showToast(msg) {
@@ -87,10 +97,9 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.remove('hidden');
   clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+  window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
 }
 
-// --- Sound Alarm via Web Audio API ---
 function playAlarmTone(urgent = false) {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -105,9 +114,7 @@ function playAlarmTone(urgent = false) {
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + (urgent ? 0.9 : 0.6));
-  } catch (e) {
-    // Ignore audio errors if blocked
-  }
+  } catch (e) {}
 }
 
 async function sendAlertNotification(title, body) {
@@ -131,7 +138,6 @@ async function sendAlertNotification(title, body) {
   }
 }
 
-// --- SLA 72V Voltage Curve (80.00V = 100.00%, 72.00V = 50.00%, 63.00V = 0.00%) ---
 function estimateSlaPercentExact(voltage) {
   const v = parseFloat(voltage);
   if (isNaN(v)) return 0;
@@ -143,13 +149,116 @@ function estimateSlaPercentExact(voltage) {
   return ((v - 63.0) / 9.0) * 50;
 }
 
-// 8.50 hrs (8½ hrs) benchmark from 72.00V to full charge (80.00V+)
+function getCurrentBatteryContext() {
+  const formVolt = parseFloat(document.getElementById('beforeVolt')?.value);
+  const latestTrip = state.trips[0];
+  const activeVolt = latestTrip ? parseFloat(latestTrip.afterVolt) : (!isNaN(formVolt) ? formVolt : 80.0);
+  const socPct = estimateSlaPercentExact(activeVolt);
+
+  // Voltage sag increases as battery % drops below 100%
+  const depletionRatio = Math.max(0, Math.min(1, (100 - socPct) / 100));
+  const sagFactor = 0.04 + depletionRatio * 0.24; // ~4% at 100% up to ~28% near 0%
+  const estimatedSagVolts = parseFloat((depletionRatio * 4.8).toFixed(2));
+
+  return {
+    voltage: activeVolt,
+    socPct,
+    depletionRatio,
+    sagFactor,
+    estimatedSagVolts,
+    hasTrips: Boolean(latestTrip)
+  };
+}
+
+function getSagAdjustedSpeedRange(gearKey, socPct) {
+  const spec = GEAR_SPEED_SPECS[String(gearKey)] || GEAR_SPEED_SPECS['2'];
+  const depletion = Math.max(0, Math.min(1, (100 - socPct) / 100));
+  const speedRetention = Math.max(0.72, 1.0 - depletion * 0.22 * spec.sagLoadFactor);
+  const adjMin = parseFloat((spec.minCap * speedRetention).toFixed(1));
+  const adjMax = parseFloat((spec.maxCap * speedRetention).toFixed(1));
+  const adjCruise = parseFloat((((adjMin + adjMax) / 2)).toFixed(1));
+  return {
+    ...spec,
+    adjMin,
+    adjMax,
+    adjCruise,
+    speedRetention
+  };
+}
+
+function getChargeReminderStatus(socPct, voltage) {
+  if (socPct <= 25 || voltage <= 67.5) {
+    return {
+      level: 'urgent',
+      badge: 'URGENT CHARGE REMINDER',
+      title: `Charge Now (${fmt2(socPct)}% SLA • ${fmt2(voltage)}V)`,
+      message: `Battery is low (${fmt2(socPct)}%) with heavy voltage sag & speed drop. Plug in the 72V 5A charger soon and avoid Speed 3.`
+    };
+  }
+  if (socPct <= 50 || voltage <= 72.0) {
+    return {
+      level: 'warn',
+      badge: 'CHARGE REMINDER',
+      title: `Plan Charge Soon (${fmt2(socPct)}% SLA • ${fmt2(voltage)}V)`,
+      message: `At or below 50% SLA (72.00V). Top speeds sag noticeably as voltage drops—schedule a charge before riding further.`
+    };
+  }
+  return {
+    level: 'ok',
+    badge: 'BATTERY HEALTHY',
+    title: `Healthy Pack (${fmt2(socPct)}% SLA • ${fmt2(voltage)}V)`,
+    message: `Voltage sag is minimal. Speeds stay closer to rated caps (S1: 30–33, S2: 41–42, S3: 50–55 km/h).`
+  };
+}
+
+function updateChargeRemindersEverywhere() {
+  const ctx = getCurrentBatteryContext();
+  const status = getChargeReminderStatus(ctx.socPct, ctx.voltage);
+
+  const banner = document.getElementById('chargeReminderBanner');
+  banner.classList.remove('hidden', 'reminder-ok', 'reminder-warn', 'reminder-urgent');
+  banner.classList.add(`reminder-${status.level}`);
+  document.getElementById('reminderTitle').textContent = `${status.badge} — ${status.title}`;
+  document.getElementById('reminderMessage').textContent = status.message;
+
+  const tabCard = document.getElementById('chargeClockReminderBox');
+  if (tabCard) {
+    document.getElementById('chargeClockReminderTitle').textContent = `${status.badge}: ${status.title}`;
+    document.getElementById('chargeClockReminderBody').textContent = status.message;
+  }
+
+  const sagRemText = document.getElementById('sagChargeReminderText');
+  if (sagRemText) {
+    sagRemText.textContent = `${status.title} • Est. sag: ~${fmt2(ctx.estimatedSagVolts)}V`;
+  }
+
+  const s1 = getSagAdjustedSpeedRange('1', ctx.socPct);
+  const s2 = getSagAdjustedSpeedRange('2', ctx.socPct);
+  const s3 = getSagAdjustedSpeedRange('3', ctx.socPct);
+  if (document.getElementById('sagSpeed1Info')) {
+    document.getElementById('sagSpeed1Info').textContent =
+      `Cap ${s1.rangeText} → Now ~${s1.adjMin}–${s1.adjMax} km/h`;
+    document.getElementById('sagSpeed2Info').textContent =
+      `Cap ${s2.rangeText} → Now ~${s2.adjMin}–${s2.adjMax} km/h`;
+    document.getElementById('sagSpeed3Info').textContent =
+      `Cap ${s3.rangeText} → Now ~${s3.adjMin}–${s3.adjMax} km/h`;
+  }
+
+  if (status.level !== 'ok' && state.lastChargeReminderLevel !== status.level) {
+    state.lastChargeReminderLevel = status.level;
+    saveState();
+    sendAlertNotification(status.title, status.message);
+  } else if (status.level === 'ok' && state.lastChargeReminderLevel !== 'none') {
+    state.lastChargeReminderLevel = 'none';
+    saveState();
+  }
+}
+
 function estimateChargeHoursFromRestedVolt(restedVolt) {
   const v = parseFloat(restedVolt);
   if (isNaN(v)) return 8.50;
   if (v >= 80.0) return 0.50;
   if (Math.abs(v - 72.0) < 0.001) return 8.50;
-  // Linearized around 8.50h at 72.00V toward 80.00V (8.00V span -> 8.50h / 8.00V = 1.0625 h/V)
   const hours = ((80.0 - v) / 8.0) * 8.50;
   return parseFloat(Math.min(12.00, Math.max(0.50, hours)).toFixed(2));
 }
@@ -169,18 +278,15 @@ function getAvgVoltageDropPerKm() {
 }
 
 function getSpeedFactorForMode(mode) {
-  if (String(mode) === '1') return 0.85;
-  if (String(mode) === '3') return 1.22;
-  return 1.00;
+  const spec = GEAR_SPEED_SPECS[String(mode)] || GEAR_SPEED_SPECS['2'];
+  return spec.sagLoadFactor;
 }
 
-// --- Populate Dropdowns ---
 function populateDropdowns() {
   const beforeSelect = document.getElementById('beforeVolt');
   const afterSelect = document.getElementById('afterVolt');
   const restedChargeSelect = document.getElementById('restedChargeVolt');
 
-  // Unrested (80.00V–84.00V+) and standard SLA voltages in 0.50V steps
   const voltOptions = [];
   for (let v = 84.0; v >= 63.0; v -= 0.5) {
     const tag = v > 80.0 ? ' (Unrested 80V+)' : '';
@@ -190,7 +296,6 @@ function populateDropdowns() {
   beforeSelect.innerHTML = voltHtml;
   afterSelect.innerHTML = voltHtml;
 
-  // Rested charge input options (63.00V to 80.00V, with 72.00V = 8.50h benchmark)
   const restedOptions = [];
   for (let v = 80.0; v >= 63.0; v -= 0.5) {
     const note = Math.abs(v - 72.0) < 0.01 ? ' (8.50h Full)' : '';
@@ -202,9 +307,8 @@ function populateDropdowns() {
   afterSelect.value = '75.00';
   restedChargeSelect.value = '72.00';
 
-  // Distance dropdown covering 0.10 to 0.90, 1.10 to 1.90 ... up to 100.10 to 100.90 + whole km
   const distSelect = document.getElementById('distDropdown');
-  let distHtml = `<option value="custom">Exact 2-Decimal / GPS (km)</option>`;
+  let distHtml = `<option value="custom">Road Route / Exact 2-Decimal / GPS (km)</option>`;
 
   const addRange = (startWhole, endWhole) => {
     for (let w = startWhole; w <= endWhole; w++) {
@@ -227,8 +331,8 @@ function populateDropdowns() {
   });
 
   distSelect.innerHTML = distHtml;
-  distSelect.value = '1.10';
-  document.getElementById('customDistInput').value = '1.10';
+  distSelect.value = 'custom';
+  document.getElementById('customDistInput').value = fmt2(state.roadDistanceKm || 1.10);
 }
 
 function getSelectedDistance() {
@@ -253,20 +357,27 @@ function updateLiveFormHints() {
   document.getElementById('newOdoPreview').textContent =
     `Updated Odometer after trip: ${fmt2(odo + dist)} km`;
 
-  // Sync route advisor starting voltage with beforeVolt
   const routeVoltEl = document.getElementById('routeStartVolt');
   if (document.activeElement !== routeVoltEl) {
     routeVoltEl.value = fmt2(bV);
   }
   updateRouteAdvisor();
+  updateChargeRemindersEverywhere();
 }
 
-function updateRouteAdvisor() {
+function updateRouteAdvisor(syncCruiseFromGear = false) {
   const distKm = Math.max(0, parseFloat(document.getElementById('routeTargetKm').value) || 0);
   const startV = parseFloat(document.getElementById('routeStartVolt').value) || 72.0;
-  const speedKmh = Math.max(1, parseFloat(document.getElementById('routeAvgSpeed').value) || 25.0);
+  const startSoc = estimateSlaPercentExact(startV);
   const mode = document.getElementById('routeSpeedMode').value;
+  const gearInfo = getSagAdjustedSpeedRange(mode, startSoc);
 
+  const speedInputEl = document.getElementById('routeAvgSpeed');
+  if (syncCruiseFromGear || document.activeElement !== speedInputEl) {
+    speedInputEl.value = fmt2(gearInfo.adjCruise);
+  }
+
+  const speedKmh = Math.max(1, parseFloat(speedInputEl.value) || gearInfo.adjCruise);
   const hours = distKm / speedKmh;
   const mins = hours * 60;
 
@@ -274,7 +385,10 @@ function updateRouteAdvisor() {
   const estDropV = distKm * baseDropPerKm * getSpeedFactorForMode(mode);
   const estArrivalV = startV - estDropV;
 
-  document.getElementById('advRideTime').textContent = `${fmt2(hours)} hrs (${fmt2(mins)} mins)`;
+  document.getElementById('advGearCap').textContent =
+    `Cap ${gearInfo.rangeText} • Sag-adj. ~${fmt2(gearInfo.adjMin, 1)}–${fmt2(gearInfo.adjMax, 1)} km/h`;
+  document.getElementById('advRideTime').textContent =
+    `${fmt2(distKm)} km • ${fmt2(hours)} hrs (${fmt2(mins)} mins) @ ${fmt2(speedKmh, 1)} km/h`;
   document.getElementById('advVoltDrop').textContent =
     `${fmt2(estDropV)} V drop → Est. ${fmt2(estArrivalV)} V`;
 
@@ -282,15 +396,13 @@ function updateRouteAdvisor() {
   if (estArrivalV < 63.0) {
     verdictEl.className = 'verdict-no';
     verdictEl.textContent = `NO — Below 63.00V cutoff (${fmt2(estArrivalV)} V). Charge first!`;
-  } else if (estArrivalV < 72.0) {
+  } else if (estArrivalV < 72.0 || startSoc <= 50) {
     verdictEl.className = 'verdict-warn';
-    verdictEl.textContent = `POSSIBLE BUT LOW — Drops past 72.00V to ${fmt2(estArrivalV)} V.`;
+    verdictEl.textContent = `SAG & LOW CHARGE — Est. ${fmt2(estArrivalV)} V. Expect speed sag; charge soon.`;
   } else {
     verdictEl.className = 'verdict-ok';
     verdictEl.textContent = `YES — Enough voltage left (~${fmt2(estArrivalV)} V at arrival).`;
   }
-
-  drawOfflineMap();
 }
 
 function updateChargeEstimatePreview() {
@@ -315,78 +427,6 @@ function setDefaultDates() {
   document.getElementById('afterDateTime').value = `${yyyy}-${mm}-${dd}T${hh}:${min}`;
 }
 
-// --- Offline Canvas Map Renderer ---
-function drawOfflineMap() {
-  const canvas = document.getElementById('offlineMapCanvas');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = '#0d172a';
-  ctx.fillRect(0, 0, w, h);
-
-  // Grid blocks
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.10)';
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= w; x += 40) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, h);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= h; y += 40) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
-    ctx.stroke();
-  }
-
-  // Stylized road corridors
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.20)';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(20, h * 0.72);
-  ctx.lineTo(w * 0.45, h * 0.50);
-  ctx.lineTo(w * 0.85, h * 0.30);
-  ctx.stroke();
-
-  const startX = w * 0.22;
-  const startY = h * 0.68;
-  const pinX = (state.mapPin?.xRatio ?? 0.72) * w;
-  const pinY = (state.mapPin?.yRatio ?? 0.34) * h;
-  const distKm = Math.max(0, parseFloat(document.getElementById('routeTargetKm').value) || 1.10);
-
-  // Route line
-  ctx.strokeStyle = '#38bdf8';
-  ctx.setLineDash([6, 5]);
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(startX, startY);
-  ctx.lineTo(pinX, pinY);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Start point
-  ctx.fillStyle = '#10b981';
-  ctx.beginPath();
-  ctx.arc(startX, startY, 7, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Destination pin
-  ctx.fillStyle = '#f59e0b';
-  ctx.beginPath();
-  ctx.arc(pinX, pinY, 8, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#f1f5f9';
-  ctx.font = 'bold 12px sans-serif';
-  ctx.fillText('START', startX - 18, startY + 20);
-  ctx.fillText(`DEST (${fmt2(distKm)} km)`, Math.min(w - 115, Math.max(10, pinX - 28)), Math.max(16, pinY - 12));
-}
-
-// --- GPS Distance (Haversine) ---
 function haversineKm(lat1, lon1, lat2, lon2) {
   const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -401,12 +441,408 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   return R * c;
 }
 
+function polylineLengthKm(coords) {
+  if (!Array.isArray(coords) || coords.length < 2) return 0;
+  let total = 0;
+  for (let i = 1; i < coords.length; i++) {
+    total += haversineKm(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]);
+  }
+  return total;
+}
+
+async function computeRoadRouteFromWaypoints(waypoints) {
+  if (!waypoints || waypoints.length < 2) return;
+
+  let geom = waypoints.map((p) => [p.lat, p.lon]);
+  let distKm = polylineLengthKm(geom);
+
+  try {
+    const coordStr = waypoints.map((p) => `${p.lon},${p.lat}`).join(';');
+    const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`;
+    const resp = await fetch(url);
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data.code === 'Ok' && data.routes && data.routes[0]) {
+        const r = data.routes[0];
+        distKm = parseFloat((r.distance / 1000).toFixed(2));
+        if (r.geometry && Array.isArray(r.geometry.coordinates)) {
+          geom = r.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+        }
+        document.getElementById('routeStatusText').textContent =
+          `Road route snapped (${fmt2(distKm)} km) • Saved for offline use`;
+      }
+    }
+  } catch (e) {
+    document.getElementById('routeStatusText').textContent =
+      `Offline/saved route active (${fmt2(distKm)} km)`;
+  }
+
+  state.roadGeometry = geom;
+  state.roadDistanceKm = parseFloat(Math.max(0.10, distKm).toFixed(2));
+  saveState();
+
+  if (roadPolyline) {
+    roadPolyline.setLatLngs(state.roadGeometry);
+  }
+
+  syncRoadDistanceToInputs(state.roadDistanceKm);
+}
+
+function syncRoadDistanceToInputs(km) {
+  const valStr = fmt2(km);
+  document.getElementById('routeTargetKm').value = valStr;
+  document.getElementById('distDropdown').value = 'custom';
+  document.getElementById('customDistWrap').classList.remove('hidden');
+  document.getElementById('customDistInput').value = valStr;
+  updateLiveFormHints();
+}
+
+function renderWaypointMarkers() {
+  if (!mapInstance) return;
+  waypointMarkers.forEach((m) => mapInstance.removeLayer(m));
+  waypointMarkers = [];
+
+  state.routeWaypoints.forEach((pt, idx) => {
+    const label = idx === 0 ? 'Start' : idx === state.routeWaypoints.length - 1 ? 'End' : `Stop ${idx}`;
+    const mk = L.marker([pt.lat, pt.lon]).addTo(mapInstance).bindPopup(`${label} (${pt.lat.toFixed(4)}, ${pt.lon.toFixed(4)})`);
+    waypointMarkers.push(mk);
+  });
+}
+
+async function addRoadWaypoint(lat, lon, resetRoute = false) {
+  if (resetRoute || state.routeWaypoints.length >= 4) {
+    const origin = state.lastPos || { lat, lon };
+    state.routeWaypoints = [
+      { lat: origin.lat, lon: origin.lon },
+      { lat, lon }
+    ];
+  } else if (state.routeWaypoints.length === 0) {
+    const origin = state.lastPos || { lat, lon };
+    state.routeWaypoints = [
+      { lat: origin.lat, lon: origin.lon },
+      { lat, lon }
+    ];
+  } else {
+    state.routeWaypoints.push({ lat, lon });
+  }
+
+  renderWaypointMarkers();
+  await computeRoadRouteFromWaypoints(state.routeWaypoints);
+  showToast(`Road route updated: ${fmt2(state.roadDistanceKm)} km`);
+}
+
+function parseGoogleMapsInput(rawText) {
+  const text = (rawText || '').trim();
+  if (!text) return null;
+
+  const points = [];
+  const pairRegex = /(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/g;
+  let match;
+  while ((match = pairRegex.exec(text)) !== null) {
+    const lat = parseFloat(match[1]);
+    const lon = parseFloat(match[2]);
+    if (lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+      points.push({ lat, lon });
+    }
+  }
+
+  if (points.length >= 2) {
+    return points;
+  }
+  if (points.length === 1 && state.lastPos) {
+    return [{ lat: state.lastPos.lat, lon: state.lastPos.lon }, points[0]];
+  }
+  return null;
+}
+
+async function loadRouteFromGoogleMapsInput() {
+  const inputVal = document.getElementById('gmapsRouteInput').value;
+  const parsedPts = parseGoogleMapsInput(inputVal);
+  if (!parsedPts || parsedPts.length < 2) {
+    showToast('Paste a Google Maps link/coords with origin & destination (lat,lng)');
+    return;
+  }
+
+  state.routeWaypoints = parsedPts;
+  renderWaypointMarkers();
+  await computeRoadRouteFromWaypoints(state.routeWaypoints);
+  if (mapInstance && parsedPts[0]) {
+    mapInstance.setView([parsedPts[0].lat, parsedPts[0].lon], 15);
+  }
+  showToast(`Loaded ${parsedPts.length}-point road route (${fmt2(state.roadDistanceKm)} km)`);
+}
+
+function openGoogleMapsRoutePicker() {
+  const origin = state.lastPos || { lat: 14.2118, lon: 121.1653 };
+  const dest =
+    state.routeWaypoints.length > 0
+      ? state.routeWaypoints[state.routeWaypoints.length - 1]
+      : origin;
+  const url = `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${dest.lat},${dest.lon}&travelmode=driving`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+  showToast('Opened Google Maps—copy the route URL/coords and paste in "Load Route"');
+}
+
+function saveCurrentRouteOffline() {
+  if (!state.roadGeometry || state.roadGeometry.length < 2) {
+    showToast('Set a road route on the map first');
+    return;
+  }
+  const routeObj = {
+    id: Date.now().toString(),
+    name: `Route ${state.savedRoutes.length + 1} (${fmt2(state.roadDistanceKm)} km)`,
+    distanceKm: state.roadDistanceKm,
+    waypoints: state.routeWaypoints,
+    geometry: state.roadGeometry
+  };
+  state.savedRoutes.unshift(routeObj);
+  saveState();
+  showToast(`Saved "${routeObj.name}" for offline use`);
+}
+
+function exportRouteGpx() {
+  const pts = state.roadGeometry && state.roadGeometry.length > 1
+    ? state.roadGeometry.map(([lat, lon]) => ({ lat, lon }))
+    : state.routeWaypoints;
+
+  if (!pts || pts.length < 2) {
+    showToast('No road route points to export');
+    return;
+  }
+
+  const trkpts = pts
+    .map((p) => `      <trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"></trkpt>`)
+    .join('
+');
+
+  const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="NWOW WSP Monitor v2.0.4">
+  <trk>
+    <name>NWOW WSP Road Route (${fmt2(state.roadDistanceKm)} km)</name>
+    <trkseg>
+${trkpts}
+    </trkseg>
+  </trk>
+</gpx>`;
+
+  downloadFile(gpx, `nwow-wsp-route-${fmt2(state.roadDistanceKm)}km.gpx`, 'application/gpx+xml');
+}
+
+async function handleRouteFileImport(file) {
+  if (!file) return;
+  const text = await file.text();
+  if (file.name.toLowerCase().endsWith('.gpx') || text.includes('<trkpt')) {
+    const parser = new DOMParser();
+    const xml = parser.parseFromString(text, 'application/xml');
+    const trkpts = Array.from(xml.querySelectorAll('trkpt'));
+    const geom = trkpts
+      .map((el) => [parseFloat(el.getAttribute('lat')), parseFloat(el.getAttribute('lon'))])
+      .filter(([lat, lon]) => !isNaN(lat) && !isNaN(lon));
+
+    if (geom.length >= 2) {
+      state.roadGeometry = geom;
+      state.routeWaypoints = [
+        { lat: geom[0][0], lon: geom[0][1] },
+        { lat: geom[geom.length - 1][0], lon: geom[geom.length - 1][1] }
+      ];
+      state.roadDistanceKm = parseFloat(polylineLengthKm(geom).toFixed(2));
+      saveState();
+      renderWaypointMarkers();
+      if (roadPolyline) roadPolyline.setLatLngs(state.roadGeometry);
+      syncRoadDistanceToInputs(state.roadDistanceKm);
+      showToast(`Imported GPX road route: ${fmt2(state.roadDistanceKm)} km`);
+      return;
+    }
+  }
+
+  try {
+    const parsed = JSON.parse(text);
+    const geom = Array.isArray(parsed.geometry) ? parsed.geometry : [];
+    if (geom.length >= 2) {
+      state.roadGeometry = geom;
+      state.routeWaypoints = Array.isArray(parsed.waypoints) ? parsed.waypoints : state.routeWaypoints;
+      state.roadDistanceKm =
+        typeof parsed.distanceKm === 'number'
+          ? parseFloat(parsed.distanceKm.toFixed(2))
+          : parseFloat(polylineLengthKm(geom).toFixed(2));
+      saveState();
+      renderWaypointMarkers();
+      if (roadPolyline) roadPolyline.setLatLngs(state.roadGeometry);
+      syncRoadDistanceToInputs(state.roadDistanceKm);
+      showToast(`Imported JSON road route: ${fmt2(state.roadDistanceKm)} km`);
+      return;
+    }
+  } catch (e) {}
+
+  showToast('Could not read GPX/JSON route file');
+}
+
+function initLeafletMap() {
+  if (!window.L || mapInstance) return;
+  const center = [state.lastPos?.lat ?? 14.2118, state.lastPos?.lon ?? 121.1653];
+  mapInstance = L.map('realMapContainer', { zoomControl: true }).setView(center, 15);
+
+  roadLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap'
+  });
+
+  satelliteLayer = L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    {
+      maxZoom: 19,
+      attribution: '&copy; Esri Satellite'
+    }
+  );
+
+  if (state.mapLayer === 'satellite') {
+    satelliteLayer.addTo(mapInstance);
+    document.getElementById('btnMapLayerToggle').textContent = 'Layer: Satellite';
+  } else {
+    roadLayer.addTo(mapInstance);
+    document.getElementById('btnMapLayerToggle').textContent = 'Layer: Road';
+  }
+
+  userMarker = L.circleMarker(center, {
+    radius: 8,
+    color: '#061325',
+    weight: 2,
+    fillColor: '#10b981',
+    fillOpacity: 1
+  }).addTo(mapInstance).bindPopup('Your GPS Position');
+
+  trackPolyline = L.polyline([], { color: '#10b981', weight: 4 }).addTo(mapInstance);
+  roadPolyline = L.polyline(state.roadGeometry || [], { color: '#38bdf8', weight: 4 }).addTo(mapInstance);
+
+  renderWaypointMarkers();
+
+  mapInstance.on('click', (e) => {
+    addRoadWaypoint(e.latlng.lat, e.latlng.lng, false);
+  });
+
+  startContinuousFollowGps();
+}
+
+function toggleMapLayer() {
+  if (!mapInstance) return;
+  if (state.mapLayer === 'road') {
+    mapInstance.removeLayer(roadLayer);
+    satelliteLayer.addTo(mapInstance);
+    state.mapLayer = 'satellite';
+    document.getElementById('btnMapLayerToggle').textContent = 'Layer: Satellite';
+  } else {
+    mapInstance.removeLayer(satelliteLayer);
+    roadLayer.addTo(mapInstance);
+    state.mapLayer = 'road';
+    document.getElementById('btnMapLayerToggle').textContent = 'Layer: Road';
+  }
+  saveState();
+}
+
+function toggleFollowMode() {
+  state.followGps = !state.followGps;
+  saveState();
+  const btn = document.getElementById('btnFollowToggle');
+  btn.textContent = `Follow: ${state.followGps ? 'ON' : 'OFF'}`;
+  btn.classList.toggle('active-toggle', state.followGps);
+  if (state.followGps && mapInstance && state.lastPos) {
+    mapInstance.panTo([state.lastPos.lat, state.lastPos.lon]);
+  }
+}
+
+async function cacheVisibleMapTiles() {
+  if (!('caches' in window) || !mapInstance) {
+    showToast('Tile cache unavailable in this browser');
+    return;
+  }
+  const zoom = mapInstance.getZoom();
+  const center = mapInstance.getCenter();
+  const lat2tile = (lat, z) =>
+    Math.floor(((1 - Math.log(Math.tan((lat * Math.PI) / 180) + 1 / Math.cos((lat * Math.PI) / 180)) / Math.PI) / 2) * Math.pow(2, z));
+  const lon2tile = (lon, z) => Math.floor(((lon + 180) / 360) * Math.pow(2, z));
+
+  const cx = lon2tile(center.lng, zoom);
+  const cy = lat2tile(center.lat, zoom);
+  const urls = [];
+
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      const x = cx + dx;
+      const y = cy + dy;
+      urls.push(`https://a.tile.openstreetmap.org/${zoom}/${x}/${y}.png`);
+      urls.push(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${y}/${x}`);
+    }
+  }
+
+  try {
+    const cache = await caches.open(TILE_CACHE_NAME);
+    let saved = 0;
+    for (const u of urls) {
+      try {
+        const resp = await fetch(u, { mode: 'cors' });
+        if (resp.ok) {
+          await cache.put(u, resp);
+          saved++;
+        }
+      } catch (e) {}
+    }
+    showToast(`Cached ${saved} map tiles for offline fallback`);
+  } catch (e) {
+    showToast('Could not cache map tiles');
+  }
+}
+
 function formatHMS(totalSec) {
   const sec = Math.max(0, Math.floor(totalSec));
   const h = String(Math.floor(sec / 3600)).padStart(2, '0');
   const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
   const s = String(sec % 60).padStart(2, '0');
   return `${h}:${m}:${s}`;
+}
+
+function startContinuousFollowGps() {
+  if (!('geolocation' in navigator) || backgroundWatchId !== null) return;
+  backgroundWatchId = navigator.geolocation.watchPosition(
+    (pos) => {
+      const { latitude, longitude, accuracy, speed } = pos.coords;
+      state.lastPos = { lat: latitude, lon: longitude };
+      saveState();
+
+      document.getElementById('gpsAccDisplay').textContent = `${fmt2(accuracy, 0)} m`;
+      const speedKmh = speed !== null && speed >= 0 ? speed * 3.6 : 0;
+      if (!gpsActive) {
+        document.getElementById('gpsSpeedBadge').textContent = `${fmt2(speedKmh)} km/h`;
+      }
+
+      if (mapInstance && userMarker) {
+        userMarker.setLatLng([latitude, longitude]);
+        if (state.followGps) {
+          mapInstance.panTo([latitude, longitude], { animate: true });
+        }
+      }
+
+      if (gpsActive && !gpsPaused) {
+        document.getElementById('gpsSpeedBadge').textContent = `${fmt2(speedKmh)} km/h`;
+        trackLatLngs.push([latitude, longitude]);
+        if (trackPolyline) trackPolyline.setLatLngs(trackLatLngs);
+
+        if (accuracy <= 45 && lastCoords) {
+          const delta = haversineKm(lastCoords.lat, lastCoords.lon, latitude, longitude);
+          if (delta >= 0.002) {
+            gpsDistanceKm += delta;
+            document.getElementById('gpsDistDisplay').textContent = `${fmt2(gpsDistanceKm)} km`;
+          }
+        }
+        lastCoords = { lat: latitude, lon: longitude };
+      }
+    },
+    (err) => {
+      if (gpsActive) {
+        document.getElementById('gpsStatus').textContent = `GPS Error: ${err.message}`;
+      }
+    },
+    { enableHighAccuracy: true, maximumAge: 1500, timeout: 12000 }
+  );
 }
 
 function startGpsTracking() {
@@ -417,49 +853,25 @@ function startGpsTracking() {
   if (!gpsActive) {
     gpsDistanceKm = 0;
     gpsElapsedSec = 0;
-    lastCoords = null;
-    trackPoints = [];
+    lastCoords = state.lastPos ? { ...state.lastPos } : null;
+    trackLatLngs = state.lastPos ? [[state.lastPos.lat, state.lastPos.lon]] : [];
+    if (trackPolyline) trackPolyline.setLatLngs(trackLatLngs);
     setDefaultDates();
   }
   gpsActive = true;
   gpsPaused = false;
-  document.getElementById('gpsStatus').textContent = 'Tracking GPS • Measuring exact 0.01 km';
+  document.getElementById('gpsStatus').textContent = 'Tracking GPS • Following designated road route';
   document.getElementById('btnStartGps').disabled = true;
   document.getElementById('btnPauseGps').disabled = false;
   document.getElementById('btnStopApplyGps').disabled = false;
 
+  clearInterval(gpsTimerInterval);
   gpsTimerInterval = setInterval(() => {
     if (!gpsPaused) {
       gpsElapsedSec += 1;
       document.getElementById('gpsTimerDisplay').textContent = formatHMS(gpsElapsedSec);
     }
   }, 1000);
-
-  gpsWatchId = navigator.geolocation.watchPosition(
-    (pos) => {
-      if (gpsPaused) return;
-      const { latitude, longitude, accuracy, speed } = pos.coords;
-      currentCoords = { lat: latitude, lon: longitude };
-      trackPoints.push({ lat: latitude, lon: longitude });
-
-      document.getElementById('gpsAccDisplay').textContent = `${fmt2(accuracy, 0)} m`;
-      const speedKmh = speed !== null && speed >= 0 ? (speed * 3.6) : 0;
-      document.getElementById('gpsSpeedBadge').textContent = `${fmt2(speedKmh)} km/h`;
-
-      if (accuracy <= 40 && lastCoords) {
-        const delta = haversineKm(lastCoords.lat, lastCoords.lon, latitude, longitude);
-        if (delta >= 0.002) {
-          gpsDistanceKm += delta;
-          document.getElementById('gpsDistDisplay').textContent = `${fmt2(gpsDistanceKm)} km`;
-        }
-      }
-      lastCoords = { lat: latitude, lon: longitude };
-    },
-    (err) => {
-      document.getElementById('gpsStatus').textContent = `GPS Error: ${err.message}`;
-    },
-    { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
-  );
 }
 
 function pauseGpsTracking() {
@@ -469,11 +881,11 @@ function pauseGpsTracking() {
 }
 
 function finishAndFillGps() {
-  if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
   clearInterval(gpsTimerInterval);
 
-  const exactKm = parseFloat(gpsDistanceKm.toFixed(2));
-  const finalKm = exactKm > 0 ? exactKm : parseFloat(parseFloat(document.getElementById('routeTargetKm').value || '1.10').toFixed(2));
+  const exactGpsKm = parseFloat(gpsDistanceKm.toFixed(2));
+  const roadKm = parseFloat(parseFloat(document.getElementById('routeTargetKm').value || '0').toFixed(2));
+  const finalKm = exactGpsKm > 0 ? exactGpsKm : roadKm > 0 ? roadKm : 1.10;
 
   document.getElementById('distDropdown').value = 'custom';
   document.getElementById('customDistWrap').classList.remove('hidden');
@@ -492,10 +904,9 @@ function finishAndFillGps() {
   document.getElementById('gpsStatus').textContent = `Captured ${fmt2(finalKm)} km • Review & Save Trip`;
 
   updateLiveFormHints();
-  showToast(`Filled ${fmt2(finalKm)} km from GPS!`);
+  showToast(`Filled ${fmt2(finalKm)} km!`);
 }
 
-// --- Charging Clock & Overcharge Alarm Loop ---
 function startChargingClock() {
   const startVolt = parseFloat(document.getElementById('restedChargeVolt').value);
   const graceMins = parseInt(document.getElementById('excessGraceMins').value, 10) || 15;
@@ -587,17 +998,18 @@ function tickChargeClock() {
   }
 }
 
-// --- Render All Views ---
 function renderAll() {
   document.getElementById('headerOdo').textContent = `${fmt2(state.odometer)} km`;
   document.getElementById('manualOdoInput').value = fmt2(state.odometer);
   document.getElementById('currentOdo').value = fmt2(state.odometer);
+  if (state.roadDistanceKm) {
+    document.getElementById('routeTargetKm').value = fmt2(state.roadDistanceKm);
+  }
   updateLiveFormHints();
   updateChargeEstimatePreview();
   renderBatteryTab();
   renderHistoryTab();
   tickChargeClock();
-  drawOfflineMap();
 }
 
 function renderBatteryTab() {
@@ -614,11 +1026,12 @@ function renderBatteryTab() {
   bar.style.width = `${Math.min(100, Math.max(0, soc))}%`;
   bar.style.background = soc > 50 ? 'var(--accent)' : soc > 25 ? 'var(--warn)' : 'var(--danger)';
 
-  let advice = 'Healthy SLA range. Recharge before dropping below 72.00V (50.00% SLA) for longer battery life.';
+  const rem = getChargeReminderStatus(soc, v);
+  let advice = `${rem.message} Recharge before dropping below 72.00V (50.00% SLA) for longer battery life.`;
   if (v > 80.0) {
     advice = `Unrested/surface voltage (${fmt2(v)}V) exceeds 80.00V. Let the pack rest before judging true resting state of charge.`;
   } else if (v <= 72.0) {
-    advice = 'At or below 72.00V (50.00% SLA). Typical full charge to 80.00V+ takes ~8.50 hrs (8½h).';
+    advice = `${rem.message} At or below 72.00V (50.00% SLA), voltage sag is higher and full charge to 80.00V+ takes ~8.50 hrs (8½h).`;
   }
   document.getElementById('slaAdviceText').textContent = advice;
 
@@ -658,7 +1071,7 @@ function renderHistoryTab() {
         <div class="history-tags">
           <span class="tag">Odo: ${fmt2(t.startOdo)} km → ${fmt2(t.endOdo)} km</span>
           <span class="tag">${fmt2(t.beforeVolt)}V → ${fmt2(t.afterVolt)}V</span>
-          <span class="tag">Speed ${t.speedMode}</span>
+          <span class="tag">Speed ${t.speedMode} (${GEAR_SPEED_SPECS[String(t.speedMode)]?.rangeText || ''})</span>
         </div>
         <div class="history-meta">
           <div>State: ${t.voltState}</div>
@@ -671,6 +1084,18 @@ function renderHistoryTab() {
     .join('');
 }
 
+function switchToTab(tabId) {
+  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+  const targetBtn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
+  const targetPanel = document.getElementById(tabId);
+  if (targetBtn) targetBtn.classList.add('active');
+  if (targetPanel) targetPanel.classList.add('active');
+  if (tabId === 'tripTab' && mapInstance) {
+    setTimeout(() => mapInstance.invalidateSize(), 100);
+  }
+}
+
 window.deleteTrip = function (id) {
   state.trips = state.trips.filter((t) => t.id !== id);
   saveState();
@@ -678,92 +1103,73 @@ window.deleteTrip = function (id) {
   showToast('Trip deleted');
 };
 
-// --- Event Listeners ---
 document.addEventListener('DOMContentLoaded', () => {
   populateDropdowns();
   setDefaultDates();
   renderAll();
+  initLeafletMap();
 
-  clockTickInterval = setInterval(tickChargeClock, 1000);
+  clockTickInterval = setInterval(() => {
+    tickChargeClock();
+    updateChargeRemindersEverywhere();
+  }, 1000);
 
-  // Tab switching
   document.querySelectorAll('.tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
-      btn.classList.add('active');
-      document.getElementById(btn.dataset.tab).classList.add('active');
-      if (btn.dataset.tab === 'tripTab') drawOfflineMap();
-    });
+    btn.addEventListener('click', () => switchToTab(btn.dataset.tab));
   });
 
-  // Offline Map Canvas click to place destination pin & compute distance
-  const canvas = document.getElementById('offlineMapCanvas');
-  canvas.addEventListener('click', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const px = (e.clientX - rect.left) * scaleX;
-    const py = (e.clientY - rect.top) * scaleY;
-
-    const xRatio = Math.min(0.95, Math.max(0.05, px / canvas.width));
-    const yRatio = Math.min(0.92, Math.max(0.08, py / canvas.height));
-
-    const startX = canvas.width * 0.22;
-    const startY = canvas.height * 0.68;
-
-    let distKm;
-    if (currentCoords && state.mapPin?.lat !== null) {
-      // Scale pixel distance to realistic short-to-mid km if real GPS pin exists
-      const dx = (px - startX) / canvas.width;
-      const dy = (py - startY) / canvas.height;
-      distKm = parseFloat(Math.max(0.10, Math.hypot(dx, dy) * 8.0).toFixed(2));
-    } else {
-      const dx = (px - startX) / canvas.width;
-      const dy = (py - startY) / canvas.height;
-      distKm = parseFloat(Math.max(0.10, Math.hypot(dx, dy) * 8.0).toFixed(2));
+  document.getElementById('btnJumpToCharge').addEventListener('click', () => {
+    const ctx = getCurrentBatteryContext();
+    const restedSel = document.getElementById('restedChargeVolt');
+    const clampedV = Math.max(63.0, Math.min(80.0, Math.round(ctx.voltage * 2) / 2)).toFixed(2);
+    if (Array.from(restedSel.options).some((o) => o.value === clampedV)) {
+      restedSel.value = clampedV;
+      updateChargeEstimatePreview();
     }
-
-    state.mapPin = { xRatio, yRatio, lat: currentCoords?.lat ?? null, lon: currentCoords?.lon ?? null };
-    saveState();
-
-    document.getElementById('routeTargetKm').value = fmt2(distKm);
-    document.getElementById('distDropdown').value = 'custom';
-    document.getElementById('customDistWrap').classList.remove('hidden');
-    document.getElementById('customDistInput').value = fmt2(distKm);
-
-    updateRouteAdvisor();
-    updateLiveFormHints();
-    showToast(`Destination set: ${fmt2(distKm)} km`);
+    switchToTab('chargeTab');
   });
 
-  document.getElementById('btnUseCurrentLoc').addEventListener('click', () => {
-    if (!('geolocation' in navigator)) return showToast('Geolocation unavailable');
+  document.getElementById('btnMapLayerToggle').addEventListener('click', toggleMapLayer);
+  document.getElementById('btnFollowToggle').addEventListener('click', toggleFollowMode);
+  document.getElementById('btnCacheAreaTiles').addEventListener('click', cacheVisibleMapTiles);
+  document.getElementById('btnOpenGmapsRoute').addEventListener('click', openGoogleMapsRoutePicker);
+  document.getElementById('btnApplyGmapsRoute').addEventListener('click', loadRouteFromGoogleMapsInput);
+  document.getElementById('btnSaveOfflineRoute').addEventListener('click', saveCurrentRouteOffline);
+  document.getElementById('btnExportRouteGpx').addEventListener('click', exportRouteGpx);
+
+  document.getElementById('importRouteFile').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (file) handleRouteFileImport(file);
+  });
+
+  document.getElementById('btnLocateNow').addEventListener('click', () => {
+    if (!('geolocation' in navigator)) return showToast('GPS unavailable');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        currentCoords = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-        state.mapPin = { xRatio: 0.72, yRatio: 0.34, lat: currentCoords.lat, lon: currentCoords.lon };
+        state.lastPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
         saveState();
-        drawOfflineMap();
-        showToast(`GPS pinned (${fmt2(currentCoords.lat, 4)}, ${fmt2(currentCoords.lon, 4)})`);
+        if (mapInstance) {
+          mapInstance.setView([pos.coords.latitude, pos.coords.longitude], 16);
+          if (userMarker) userMarker.setLatLng([pos.coords.latitude, pos.coords.longitude]);
+        }
+        showToast('Centered on your GPS location');
       },
-      () => showToast('Could not read GPS fix')
+      () => showToast('Could not read GPS location')
     );
   });
 
-  ['routeTargetKm', 'routeStartVolt', 'routeAvgSpeed', 'routeSpeedMode'].forEach((id) => {
-    document.getElementById(id).addEventListener('input', updateRouteAdvisor);
-    document.getElementById(id).addEventListener('change', updateRouteAdvisor);
+  document.getElementById('routeSpeedMode').addEventListener('change', () => updateRouteAdvisor(true));
+  ['routeTargetKm', 'routeStartVolt', 'routeAvgSpeed'].forEach((id) => {
+    document.getElementById(id).addEventListener('input', () => updateRouteAdvisor(false));
+    document.getElementById(id).addEventListener('change', () => updateRouteAdvisor(false));
   });
 
-  // Top ODO pill focuses manual odometer input
   document.querySelector('.odo-pill').addEventListener('click', () => {
     const inp = document.getElementById('manualOdoInput');
     inp.focus();
     inp.select();
   });
 
-  // Direct manual odometer save
   document.getElementById('btnSaveManualOdo').addEventListener('click', () => {
     const val = parseFloat(document.getElementById('manualOdoInput').value);
     if (isNaN(val) || val < 0) return showToast('Enter a valid odometer number');
@@ -773,7 +1179,6 @@ document.addEventListener('DOMContentLoaded', () => {
     showToast(`Odometer updated to ${fmt2(state.odometer)} km`);
   });
 
-  // Distance dropdown toggle
   document.getElementById('distDropdown').addEventListener('change', (e) => {
     const wrap = document.getElementById('customDistWrap');
     if (e.target.value === 'custom') {
@@ -788,6 +1193,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   ['beforeVolt', 'afterVolt', 'currentOdo', 'customDistInput'].forEach((id) => {
     document.getElementById(id).addEventListener('input', updateLiveFormHints);
+  });
+
+  document.getElementById('speedMode').addEventListener('change', (e) => {
+    const routeGear = document.getElementById('routeSpeedMode');
+    if (routeGear && routeGear.value !== e.target.value) {
+      routeGear.value = e.target.value;
+      updateRouteAdvisor(true);
+    }
   });
 
   ['restedChargeVolt', 'excessGraceMins'].forEach((id) => {
@@ -816,12 +1229,10 @@ document.addEventListener('DOMContentLoaded', () => {
     updateLiveFormHints();
   });
 
-  // GPS buttons
   document.getElementById('btnStartGps').addEventListener('click', startGpsTracking);
   document.getElementById('btnPauseGps').addEventListener('click', pauseGpsTracking);
   document.getElementById('btnStopApplyGps').addEventListener('click', finishAndFillGps);
 
-  // Save Trip Form
   document.getElementById('tripForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const date = document.getElementById('tripDate').value;
@@ -859,7 +1270,6 @@ document.addEventListener('DOMContentLoaded', () => {
     showToast(`Saved! Odometer updated to ${fmt2(endOdo)} km`);
   });
 
-  // CSV Export
   document.getElementById('btnExportCsv').addEventListener('click', () => {
     if (!state.trips.length) return showToast('No trips to export');
     const headers = [
@@ -870,7 +1280,7 @@ document.addEventListener('DOMContentLoaded', () => {
       'Before Voltage (V)',
       'After Voltage (V)',
       'After Voltage State',
-      'Speed Mode',
+      'Speed Gear',
       'After Date & Time',
       'Notes'
     ];
@@ -882,19 +1292,19 @@ document.addEventListener('DOMContentLoaded', () => {
       fmt2(t.beforeVolt),
       fmt2(t.afterVolt),
       `"${t.voltState}"`,
-      `Speed ${t.speedMode}`,
+      `Speed ${t.speedMode} (${GEAR_SPEED_SPECS[String(t.speedMode)]?.rangeText || ''})`,
       t.afterDateTime,
       `"${(t.notes || '').replace(/"/g, '""')}"`
     ]);
-    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    downloadFile(csv, `nwow-wsp-trips-v2.0.1-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv');
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('
+');
+    downloadFile(csv, `nwow-wsp-trips-v2.0.4-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv');
   });
 
-  // JSON Backup & Restore
   document.getElementById('btnExportJson').addEventListener('click', () => {
     downloadFile(
       JSON.stringify(state, null, 2),
-      `nwow-wsp-backup-v2.0.1-${new Date().toISOString().slice(0, 10)}.json`,
+      `nwow-wsp-backup-v2.0.4-${new Date().toISOString().slice(0, 10)}.json`,
       'application/json'
     );
   });
