@@ -1,10 +1,20 @@
-# NWOW WSP E-Bike Monitor (v1.0.0)
+# NWOW WSP Monitor v2.0.55
 
-Offline-ready Progressive Web App (PWA) built for the **NWOW WSP** (1500W Motor • 72V 32Ah SLA Battery • 80V Full / 72V 50% SLA • 5A Charger).
+## Install / update
+1. Extract the ZIP and deploy the files together to the same HTTPS static host/PWA location as the previous release.
+2. Open the app online once so the new service worker and app assets install, then reload.
+3. Existing trip history, odometer, saved routes, and charge-clock data continue using the existing storage key.
+4. Allow location access. GPS works without mobile data when the phone can obtain a satellite fix; browser tracking may pause when the OS suspends the page.
 
-## Features Included
-- **Live GPS Trip Tracker:** Measures real-time distance (`km`), speed (`km/h`), and ride duration, then auto-fills the trip form.
-- **Trip Log & Auto-Odometer:** Tracks Start Date, Current Odometer (`km`), Before/After Voltage (`v`), Resting vs. Load state, Speed Mode (`1`, `2`, `3`), and Date & Time After Use.
-- **72V 32Ah SLA Battery Health:** Calibrated SOC bar (`80v` = 100%, `72v` = 50% SLA threshold), voltage drop efficiency (`V/km`), and estimated remaining range to `72v`.
-- **5A LED Charger Tracker:** 6–8 hour charge countdown window to prevent lead-acid overcharging.
-- **Offline Storage + CSV/JSON Backup:** Saves locally on your phone with 1-tap CSV export and JSON backup/restore for future app updates.
+## Offline raster map folder
+Use **Import Offline Map** and select a folder of raster tiles with paths in this format:
+
+`zoom/x/y.png` (also `.jpg`, `.jpeg`, or `.webp`)
+
+The browser imports these into IndexedDB on the device. A matching tile pack must cover the area and zoom levels you need. The app does not ship a map database. Obtain tiles from a provider that explicitly permits offline storage and use.
+
+## Map and routing notes
+- Road map styling is Google Maps-inspired, not Google Maps data or branding.
+- Online road snapping uses OSRM; offline route distance falls back to straight-line waypoint geometry.
+- Location heading uses GPS course when available, otherwise device compass events when supported.
+- Voltage reach/advisory is an estimate from the existing battery model and logged voltage, not a live BMS reading or guarantee.

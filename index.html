@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>NWOW WSP Monitor v2.0.54 alpha</title>
+  <title>NWOW WSP Monitor v2.0.55</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -19,7 +19,7 @@
       <div>
         <div class="badge-row">
           <span class="badge">NWOW WSP</span>
-          <span class="badge badge-muted">v2.0.54 alpha • Speed &amp; Sag Aware</span>
+          <span class="badge badge-muted">v2.0.55 • Speed &amp; Sag Aware</span>
         </div>
         <h1>E-Bike Telemetry &amp; Log</h1>
       </div>
@@ -103,10 +103,18 @@
           <div class="map-sub-actions">
             <button type="button" id="btnLocateNow" class="btn btn-secondary btn-sm">Center Me</button>
             <button type="button" id="btnCacheAreaTiles" class="btn btn-secondary btn-sm">Cache Tiles</button>
+            <label class="btn btn-secondary btn-sm file-label">Import Offline Map
+              <input type="file" id="offlineTileFolder" webkitdirectory directory multiple accept=".png,.jpg,.jpeg,.webp" hidden />
+            </label>
             <button type="button" id="btnOpenGmapsRoute" class="btn btn-secondary btn-sm">Pick in GMaps</button>
           </div>
 
-          <div id="realMapContainer" class="real-map-box leaflet-disabled-box"><div class="map-disabled-banner"><strong>Leaflet Map Disabled for Touch Safety (v2.0.54 alpha)</strong><span>Use Google Maps link/coords, GPX/JSON import, or GPS pin controls below without map touch locks.</span></div></div>
+          <div id="realMapContainer" class="real-map-box offline-map-box" aria-label="Offline GPS map">
+            <canvas id="offlineMapCanvas" aria-label="Map canvas. Tap to add route waypoint; drag to pan; pinch or wheel to zoom."></canvas>
+            <div class="map-compass" id="mapCompass" aria-label="Heading indicator"><span>N</span><i></i></div>
+            <div class="map-attribution">© OpenStreetMap contributors</div>
+            <div class="map-offline-status" id="mapOfflineStatus">Map tiles load when available • GPS works offline</div>
+          </div>
 
           <div class="gmaps-import-box">
             <label for="gmapsRouteInput">Paste Google Maps Directions Link or Route Coordinates (Origin → Waypoints → Dest)</label>
@@ -401,11 +409,11 @@
     </main>
 
     <footer class="app-footer">
-      <span>NWOW WSP Monitor v2.0.54 alpha • Offline &amp; Standalone PWA</span>
+      <span>NWOW WSP Monitor v2.0.55 • Offline &amp; Standalone PWA</span>
     </footer>
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="app.js"></script>
+  <script src="offline-map.js"></script>\n  <script src="app.js"></script>
 </body>
 </html>

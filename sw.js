@@ -1,10 +1,11 @@
-const CACHE_NAME = 'nwow-wsp-monitor-v2.0.54-alpha';
+const CACHE_NAME = 'nwow-wsp-monitor-v2.0.55';
 const TILE_CACHE_NAME = 'nwow-wsp-map-tiles-v1';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
+  './offline-map.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png'
@@ -40,16 +41,19 @@ self.addEventListener('fetch', (event) => {
 
   if (isTile) {
     event.respondWith(
-      caches.open(TILE_CACHE_NAME).then((tileCache) =>
-        fetch(event.request)
-          .then((resp) => {
-            if (resp && resp.ok) {
-              tileCache.put(event.request, resp.clone());
-            }
-            return resp;
-          })
-          .catch(() => tileCache.match(event.request))
-      )
+      caches.open(TILE_CACHE_NAME).then(async (tileCache) => {
+        const cached = await tileCache.match(event.request);
+        if (cached) return cached;
+        try {
+          const resp = await fetch(event.request);
+          if (resp && resp.ok) {
+            try { await tileCache.put(event.request, resp.clone()); } catch (_) {}
+          }
+          return resp;
+        } catch (_) {
+          return new Response('', { status: 503, statusText: 'Offline tile unavailable' });
+        }
+      })
     );
     return;
   }
