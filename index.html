@@ -20,7 +20,7 @@
       <div>
         <div class="badge-row">
           <span class="badge">NWOW WSP</span>
-          <span class="badge badge-muted">v2.0.5 Beta • Speed &amp; Sag Aware</span>
+          <span class="badge badge-muted">v2.0.5 Beta • Non-Blocking Map &amp; Handoff</span>
         </div>
         <h1>E-Bike Telemetry &amp; Log</h1>
       </div>
@@ -52,10 +52,10 @@
     </section>
 
     <nav class="tab-bar" role="tablist">
-      <button class="tab-btn active" data-tab="tripTab">Log &amp; GPS</button>
-      <button class="tab-btn" data-tab="batteryTab">SLA Health</button>
-      <button class="tab-btn" data-tab="chargeTab">Charge Clock</button>
-      <button class="tab-btn" data-tab="historyTab">History</button>
+      <button type="button" class="tab-btn active" data-tab="tripTab">Log &amp; GPS</button>
+      <button type="button" class="tab-btn" data-tab="batteryTab">SLA Health</button>
+      <button type="button" class="tab-btn" data-tab="chargeTab">Charge Clock</button>
+      <button type="button" class="tab-btn" data-tab="historyTab">History</button>
     </nav>
 
     <main id="tripTab" class="tab-panel active">
@@ -90,24 +90,35 @@
         </div>
 
         <div class="map-planner-box">
-          <div class="map-header-row">
+          <div class="map-toggle-bar">
             <div>
               <h3>Designated Road Route &amp; Map</h3>
-              <p id="routeStatusText" class="subtext">Snap pins to roads, import Google Maps route, or save GPX/JSON</p>
+              <p id="routeStatusText" class="subtext">Map ready • Snap road pins, use GMaps handoff, or load GPX/JSON</p>
             </div>
-            <div class="map-btn-group">
-              <button type="button" id="btnMapLayerToggle" class="btn btn-secondary btn-sm">Layer: Road</button>
-              <button type="button" id="btnFollowToggle" class="btn btn-secondary btn-sm active-toggle">Follow: ON</button>
-            </div>
+            <button type="button" id="btnToggleMapPanel" class="btn btn-secondary btn-sm">Map: Expanded</button>
           </div>
 
-          <div class="map-sub-actions">
-            <button type="button" id="btnLocateNow" class="btn btn-secondary btn-sm">Center Me</button>
-            <button type="button" id="btnCacheAreaTiles" class="btn btn-secondary btn-sm">Cache Tiles</button>
-            <button type="button" id="btnOpenGmapsRoute" class="btn btn-secondary btn-sm">Pick in GMaps</button>
-          </div>
+          <div id="mapSectionBody" class="map-section-body">
+            <div class="map-header-row">
+              <div class="map-btn-group">
+                <button type="button" id="btnMapLayerToggle" class="btn btn-secondary btn-sm">Layer: Road</button>
+                <button type="button" id="btnFollowToggle" class="btn btn-secondary btn-sm">Follow: OFF</button>
+              </div>
+              <button type="button" id="btnRefreshMapView" class="btn btn-secondary btn-sm">Redraw Map</button>
+            </div>
 
-          <div id="realMapContainer" class="real-map-box"></div>
+            <div class="map-sub-actions">
+              <button type="button" id="btnLocateNow" class="btn btn-secondary btn-sm">Center Me</button>
+              <button type="button" id="btnCacheAreaTiles" class="btn btn-secondary btn-sm">Cache Tiles</button>
+              <button type="button" id="btnOpenGmapsRoute" class="btn btn-secondary btn-sm">Pick in GMaps</button>
+            </div>
+
+            <div id="mapFallbackNotice" class="map-fallback-note">
+              Interactive map canvas below. If tiles or Leaflet fail to load offline, you can still enter road km, paste Google Maps coordinates, or import GPX/JSON below without blocking clicks.
+            </div>
+
+            <div id="realMapContainer" class="real-map-box"></div>
+          </div>
 
           <div class="gmaps-import-box">
             <label for="gmapsRouteInput">Paste Google Maps Directions Link or Route Coordinates (Origin → Waypoints → Dest)</label>
@@ -402,7 +413,7 @@
     </main>
 
     <footer class="app-footer">
-      <span>NWOW WSP Monitor v2.0.5 Beta • Modular Map &amp; Standalone PWA</span>
+      <span>NWOW WSP Monitor v2.0.5 Beta • Non-Blocking Map &amp; Standalone PWA</span>
     </footer>
   </div>
 

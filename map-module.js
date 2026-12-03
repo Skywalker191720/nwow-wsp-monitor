@@ -1,4 +1,4 @@
-// External Map & GPS Module for NWOW WSP Monitor v2.0.5 Beta
+// External Non-Blocking Map & Route Handoff Module for NWOW WSP Monitor v2.0.5 Beta
 (function () {
   let mapInstance = null;
   let roadLayer = null;
@@ -181,7 +181,7 @@
     renderWaypointMarkers();
     await computeRoadRouteFromWaypoints(st.routeWaypoints);
     if (mapInstance && parsedPts[0]) {
-      mapInstance.setView([parsedPts[0].lat, parsedPts[0].lon], 15);
+      mapInstance.setView([parsedPts[0].lat, parsedPts[0].lon], 15, { animate: false });
     }
     deps.showToast(`Loaded ${parsedPts.length}-point road route (${deps.fmt2(st.roadDistanceKm)} km)`);
   }
@@ -195,13 +195,13 @@
         : origin;
     const url = `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${dest.lat},${dest.lon}&travelmode=driving`;
     window.open(url, '_blank', 'noopener,noreferrer');
-    deps.showToast('Opened Google Maps—copy the route URL/coords and paste in "Load Route"');
+    deps.showToast('Opened Google Maps—paste the route link/coords and tap "Load Route"');
   }
 
   function saveCurrentRouteOffline() {
     const st = deps.getState();
     if (!st.roadGeometry || st.roadGeometry.length < 2) {
-      deps.showToast('Set a road route on the map first');
+      deps.showToast('Set a road route on the map or paste coordinates first');
       return;
     }
     const routeObj = {
@@ -320,19 +320,21 @@ ${trkpts}
     const st = deps.getState();
     st.followGps = !st.followGps;
     deps.saveState();
-    const btn = document.getElementById('btnFollowToggle');
-    if (btn) {
-      btn.textContent = `Follow: ${st.followGps ? 'ON' : 'OFF'}`;
-      btn.classList.toggle('active-toggle', st.followGps);
-    }
-    if (st.followGps && mapInstance && st.lastPos) {
-      mapInstance.setView([st.lastPos.lat, st.lastPos.lon], mapInstance.getZoom(), { animate: false });
+    syncFollowButtonState();
+    if (st.followGps) {
+      startContinuousFollowGps();
+      if (mapInstance && st.lastPos) {
+        mapInstance.setView([st.lastPos.lat, st.lastPos.lon], mapInstance.getZoom(), { animate: false });
+      }
+    } else if (backgroundWatchId !== null && 'geolocation' in navigator) {
+      navigator.geolocation.clearWatch(backgroundWatchId);
+      backgroundWatchId = null;
     }
   }
 
   async function cacheVisibleMapTiles() {
     if (!('caches' in window) || !mapInstance) {
-      deps.showToast('Tile cache unavailable in this browser');
+      deps.showToast('Tile cache unavailable or map not yet rendered');
       return;
     }
     const zoom = mapInstance.getZoom();
@@ -399,7 +401,6 @@ ${trkpts}
           if (spdEl) spdEl.textContent = `${deps.fmt2(speedKmh)} km/h`;
         }
 
-        // Throttle localStorage writes to at most once every 10 seconds during passive follow
         if (!st.lastPos || nowTs - lastPersistedPosTime >= 10000) {
           st.lastPos = { lat: latitude, lon: longitude };
           lastPersistedPosTime = nowTs;
@@ -460,6 +461,7 @@ ${trkpts}
     }
     gpsActive = true;
     gpsPaused = false;
+    startContinuousFollowGps();
 
     const statusEl = document.getElementById('gpsStatus');
     if (statusEl) statusEl.textContent = 'Tracking GPS • Following designated road route';
@@ -526,7 +528,21 @@ ${trkpts}
 
   function initLeafletMap() {
     const container = document.getElementById('realMapContainer');
-    if (!container || !window.L || mapInstance) return;
+    const notice = document.getElementById('mapFallbackNotice');
+    if (!container) return;
+
+    if (!window.L) {
+      if (notice) {
+        notice.textContent =
+          'Leaflet script not available offline: map tiles are hidden, but Road Route Distance, GMaps link/coordinate handoff, and GPX/JSON route tools remain active.';
+      }
+      return;
+    }
+
+    if (mapInstance) {
+      refreshSize();
+      return;
+    }
 
     try {
       const st = deps.getState();
@@ -577,9 +593,31 @@ ${trkpts}
         addRoadWaypoint(e.latlng.lat, e.latlng.lng);
       });
 
-      startContinuousFollowGps();
+      setTimeout(() => {
+        try {
+          mapInstance.invalidateSize();
+        } catch (err) {}
+      }, 150);
+
+      if (st.followGps) {
+        startContinuousFollowGps();
+      }
     } catch (e) {
-      console.warn('Leaflet map init warning:', e);
+      if (notice) {
+        notice.textContent =
+          'Map canvas fallback active: Leaflet could not render tiles right now, while road km, GMaps handoff, and GPX/JSON tools remain usable.';
+      }
+    }
+  }
+
+  function toggleMapPanelVisibility() {
+    const body = document.getElementById('mapSectionBody');
+    const btn = document.getElementById('btnToggleMapPanel');
+    if (!body || !btn) return;
+    const isCollapsed = body.classList.toggle('collapsed');
+    btn.textContent = isCollapsed ? 'Map: Hidden' : 'Map: Expanded';
+    if (!isCollapsed) {
+      refreshSize();
     }
   }
 
@@ -595,7 +633,22 @@ ${trkpts}
     }, 120);
   }
 
+  function syncFollowButtonState() {
+    const st = deps.getState();
+    const btn = document.getElementById('btnFollowToggle');
+    if (btn) {
+      btn.textContent = `Follow: ${st.followGps ? 'ON' : 'OFF'}`;
+      btn.classList.toggle('active-toggle', Boolean(st.followGps));
+    }
+  }
+
   function bindControls() {
+    syncFollowButtonState();
+    document.getElementById('btnToggleMapPanel')?.addEventListener('click', toggleMapPanelVisibility);
+    document.getElementById('btnRefreshMapView')?.addEventListener('click', () => {
+      refreshSize();
+      deps.showToast('Map view refreshed');
+    });
     document.getElementById('btnMapLayerToggle')?.addEventListener('click', toggleMapLayer);
     document.getElementById('btnFollowToggle')?.addEventListener('click', toggleFollowMode);
     document.getElementById('btnCacheAreaTiles')?.addEventListener('click', cacheVisibleMapTiles);
